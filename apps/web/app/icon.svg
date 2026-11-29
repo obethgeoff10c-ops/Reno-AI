@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="reno-g" x1="6" y1="10" x2="58" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="48%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#090D18"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#reno-g)" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M20 46V18h14c6.627 0 11 3.582 11 9.5 0 4.55-2.66 7.72-7.1 8.85L45.5 46h-6.8l-6.6-8.9H26.2V46H20zm6.2-13.9h7.1c3.4 0 5.4-1.6 5.4-4.5s-2-4.4-5.4-4.4h-7.1v8.9z" fill="url(#reno-g)"/>
+  <circle cx="48" cy="17" r="3.5" fill="#22D3EE"/>
+</svg>
