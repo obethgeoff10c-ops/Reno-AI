@@ -2,7 +2,7 @@
 
 ElevenLabs answers the number and runs the call: it hears the caller, decides
 when they finished or cut in, thinks with one of its own models and speaks.
-OpenLivery writes what the agent knows into the ElevenLabs agent of each line
+RENO AI writes what the agent knows into the ElevenLabs agent of each line
 (its business, offer, rules and the phone rules, its greeting, voice and
 tools) and writes it again whenever the agent changes, so a turn never waits
 on us. During a call ElevenLabs calls back twice: when the call comes in, for
@@ -134,7 +134,7 @@ TRANSFER_WHEN = {
     "es": "Cuando el cliente pide hablar con una persona o necesita algo que no puedes resolver.",
     "en": "When the caller asks for a person or needs something you cannot resolve.",
 }
-# Who is calling, filled in by ElevenLabs on every call. What OpenLivery knows
+# Who is calling, filled in by ElevenLabs on every call. What RENO AI knows
 # about them arrives in two dynamic variables when the call comes in: the
 # contact and their last case, and the details still to ask for.
 CALLER_VAR = "caller_context"
@@ -340,11 +340,11 @@ def _token_hash(token: str) -> str:
 
 async def _callback_secret(db: Session, account: CallAccount, api_key: str) -> str:
     """The workspace secret ElevenLabs sends on the line's callbacks, created
-    once per account. OpenLivery keeps only its hash."""
+    once per account. RENO AI keeps only its hash."""
     if account.tool_secret_id and account.tool_token_hash:
         return account.tool_secret_id
     token = secrets.token_urlsafe(32)
-    account.tool_secret_id = await elevenlabs.create_secret(api_key, f"openlivery_{secrets.token_hex(6)}", token)
+    account.tool_secret_id = await elevenlabs.create_secret(api_key, f"renoai_{secrets.token_hex(6)}", token)
     account.tool_token_hash = _token_hash(token)
     db.commit()
     return account.tool_secret_id
@@ -517,7 +517,7 @@ def _tool_timeout(spec: ToolSpec) -> int:
 
 def _tool_config(db: Session, line: PhoneChannel, spec: ToolSpec, secret_id: str) -> dict:
     """A webhook tool of the line: ElevenLabs posts the model's arguments,
-    plus the call and the caller, to OpenLivery, which runs it."""
+    plus the call and the caller, to RENO AI, which runs it."""
     body = _object_schema(spec.input_schema or {})
     body["properties"][CALL_ARG] = {"type": "string", "dynamic_variable": "system__conversation_id"}
     body["properties"][CALLER_ARG] = {"type": "string", "dynamic_variable": "system__caller_id"}
@@ -664,7 +664,7 @@ async def connect_line(db: Session, line: PhoneChannel) -> None:
     url = webhook_url(db, account)
     if not account.webhook_id or account.webhook_url != url:
         moved = account.webhook_id is not None
-        webhook_id, signing = await elevenlabs.create_webhook(api_key, "OpenLivery calls", url)
+        webhook_id, signing = await elevenlabs.create_webhook(api_key, "RENO AI calls", url)
         account.webhook_id = webhook_id
         account.webhook_url = url
         account.encrypted_webhook_secret = encrypt_secret(signing) if signing else None
@@ -1121,7 +1121,7 @@ def _close_without_report(db: Session, record: PhoneCall, reason: str) -> None:
 
 
 # A call still open this long after it started has most likely ended without
-# its report reaching OpenLivery (the address was down, a deploy, a tunnel).
+# its report reaching RENO AI (the address was down, a deploy, a tunnel).
 UNREPORTED_AFTER = timedelta(minutes=15)
 
 

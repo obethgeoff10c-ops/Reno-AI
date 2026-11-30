@@ -1,6 +1,6 @@
 """The phone carriers whose numbers ring the agent: Twilio and Telnyx.
 
-OpenLivery only reads the agency's numbers and, for Telnyx, points one at
+RENO AI only reads the agency's numbers and, for Telnyx, points one at
 ElevenLabs over SIP. Buying numbers stays in each carrier's console.
 """
 

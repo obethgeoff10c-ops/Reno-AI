@@ -55,7 +55,7 @@ const navigation: { href: string; labelKey: I18nKey; icon: typeof LayoutDashboar
 ];
 const settingsEntry = { href: "/settings", labelKey: "nav.settings" as I18nKey, icon: Settings };
 
-const COLLAPSED_KEY = "openlivery.sidebar.collapsed";
+const COLLAPSED_KEY = "renoai.sidebar.collapsed";
 
 const EXTRA_PUBLIC_PATHS = (process.env.NEXT_PUBLIC_PUBLIC_PATHS || "")
   .split(",")

@@ -16,7 +16,7 @@ bandeja junto a los demás canales, y una persona puede tomar cualquiera.
 
 Abre el cliente, luego **Canales** y **Telegram**. Elige el agente que
 responde, si quieres un nombre para la bandeja, pega el token y pulsa
-**Conectar bot**. OpenLivery revisa el token con Telegram, lo guarda cifrado y
+**Conectar bot**. RENO AI revisa el token con Telegram, lo guarda cifrado y
 apunta el webhook del bot a esta instalación. Un cliente puede conectar varios
 bots; un bot pertenece a un solo cliente a la vez.
 

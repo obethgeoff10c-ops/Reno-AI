@@ -2,7 +2,7 @@
 
 > Leer en español: [contributing.md](../es/contributing.md)
 
-Docker is the fastest way to run OpenLivery, but for day-to-day development you usually want each service running on the host with hot reload. This guide covers running the backend, frontend and WhatsApp bridge locally, the test suites, migrations and the project conventions.
+Docker is the fastest way to run RENO AI, but for day-to-day development you usually want each service running on the host with hot reload. This guide covers running the backend, frontend and WhatsApp bridge locally, the test suites, migrations and the project conventions.
 
 ## Installation scope
 
@@ -16,8 +16,8 @@ Keep ownership checks and existing data intact when changing setup or login.
 Clone the repository and enable the pre-commit guard once per clone:
 
 ```bash
-git clone https://github.com/sarrazola/openlivery.git
-cd openlivery
+git clone https://github.com/renoai/reno-ai.git
+cd reno-ai
 git config core.hooksPath .githooks
 ```
 
@@ -102,7 +102,7 @@ All code, identifiers, comments, commit messages and docs are written in **Engli
 
 ## Extension points
 
-A deployment that runs OpenLivery for others may need to add to it without
+A deployment that runs RENO AI for others may need to add to it without
 forking. These are the places that are meant for that, kept stable on purpose;
 changing their shape is a breaking change and gets a line in the changelog:
 

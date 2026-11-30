@@ -17,7 +17,7 @@ services:
     restart: unless-stopped
 
   api:
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-api:${OPENLIVERY_VERSION:-latest}
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-api:${RENOAI_VERSION:-latest}
     platform: linux/amd64
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-openlivery}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-openlivery}
@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-web:${OPENLIVERY_VERSION:-latest}
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-web:${RENOAI_VERSION:-latest}
     platform: linux/amd64
     environment:
       BACKEND_INTERNAL_URL: http://api:8000
@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
 
   whatsapp:
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-whatsapp:${OPENLIVERY_VERSION:-latest}
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-whatsapp:${RENOAI_VERSION:-latest}
     platform: linux/amd64
     environment:
       BACKEND_URL: http://api:8000

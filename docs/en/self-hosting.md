@@ -1,11 +1,11 @@
-# Self-hosting OpenLivery
+# Self-hosting RENO AI
 
 > Leer en español: [self-hosting.md](../es/self-hosting.md)
 
-Run and operate your own OpenLivery instance. For a feature overview see the
+Run and operate your own RENO AI instance. For a feature overview see the
 [README](../../README.md).
 
-OpenLivery is orchestrated by Docker Compose, with a `Makefile` wrapping the
+RENO AI is orchestrated by Docker Compose, with a `Makefile` wrapping the
 common commands. A lightweight **gateway** (Caddy) is the single public entry
 point: it serves the app and routes `/api/*` to the backend, so the frontend and
 API share one origin.
@@ -79,8 +79,8 @@ For a public deployment you also need a **domain** and a server with ports
 ## Install
 
 ```bash
-git clone https://github.com/sarrazola/openlivery.git
-cd openlivery
+git clone https://github.com/renoai/reno-ai.git
+cd reno-ai
 ./scripts/generate-docker-env.sh   # writes .env.docker with random secrets (gitignored)
 make up                            # build, start, run migrations
 ```
@@ -107,9 +107,9 @@ Tagged images are published to the GitHub Container Registry on every push to
 make pull        # docker compose pull + up -d
 ```
 
-This pulls `ghcr.io/sarrazola/openlivery-{api,web,whatsapp}:latest`. Pin a release
-with `OPENLIVERY_VERSION=v1.2.3 make pull`, or point at your own registry with
-`OPENLIVERY_IMAGE_PREFIX`. The prebuilt `web` image calls the API through the
+This pulls `ghcr.io/renoai/reno-ai-{api,web,whatsapp}:latest`. Pin a release
+with `RENOAI_VERSION=v1.2.3 make pull`, or point at your own registry with
+`RENOAI_IMAGE_PREFIX`. The prebuilt `web` image calls the API through the
 gateway with relative `/api`; to target an API on a separate origin you must
 build the frontend yourself with `NEXT_PUBLIC_API_URL` set.
 
@@ -125,7 +125,7 @@ bridge stay on the private Compose network.
 
 ## Secure your install
 
-Do this before exposing OpenLivery to anyone else.
+Do this before exposing RENO AI to anyone else.
 
 - **Secrets.** `generate-docker-env.sh` fills `SECRET_KEY`, `ENCRYPTION_KEY`,
   `WHATSAPP_BRIDGE_TOKEN` and `POSTGRES_PASSWORD` with random values. If you set
@@ -215,7 +215,7 @@ shows:
 | Type | Host | Value |
 | --- | --- | --- |
 | `CNAME` | `chat.brand.com` | your gateway host (e.g. `app.youragency.com`) |
-| `TXT` | `_openlivery-challenge.chat.brand.com` | the token shown |
+| `TXT` | `_renoai-challenge.chat.brand.com` | the token shown |
 
 Set `PORTAL_DOMAIN_CNAME_TARGET` to that gateway host and the page shows it as the CNAME value instead of the placeholder.
 
@@ -318,10 +318,10 @@ mkdir -p backups
 mkdir "$backup_dir"
 dc stop api whatsapp
 dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > "$backup_dir/openlivery.dump.partial"
+  > "$backup_dir/renoai.dump.partial"
 dc run --rm --no-deps -T --entrypoint tar api \
   -czf - -C /app/backend/storage . > "$backup_dir/uploads.tar.gz.partial"
-mv "$backup_dir/openlivery.dump.partial" "$backup_dir/openlivery.dump"
+mv "$backup_dir/renoai.dump.partial" "$backup_dir/renoai.dump"
 mv "$backup_dir/uploads.tar.gz.partial" "$backup_dir/uploads.tar.gz"
 dc start api whatsapp
 ```
@@ -347,7 +347,7 @@ before the maintenance window, then prepare its database and storage mount:
 ```bash
 set -eu
 backup_dir="backups/REPLACE_WITH_BACKUP_DIRECTORY"
-test -s "$backup_dir/openlivery.dump"
+test -s "$backup_dir/renoai.dump"
 test -s "$backup_dir/uploads.tar.gz"
 dc stop api whatsapp
 dc up -d --wait db
@@ -369,7 +369,7 @@ dc run --rm --no-deps -T --entrypoint sh api -c \
   'contents=$(find /app/backend/storage -mindepth 1 -print -quit) || exit 1; test -z "$contents" || { echo "Upload target is not empty; restore to an empty destination." >&2; exit 1; }'
 dc exec -T db sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --exit-on-error --single-transaction' \
-  < "$backup_dir/openlivery.dump"
+  < "$backup_dir/renoai.dump"
 dc run --rm --no-deps -T --entrypoint tar api \
   -xzf - -C /app/backend/storage < "$backup_dir/uploads.tar.gz"
 dc up -d --wait --no-build

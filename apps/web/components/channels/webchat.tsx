@@ -66,7 +66,7 @@ export function WebChatSetup({ client, onBack }: ChannelSetupProps) {
   const inline = look.display === "inline";
   const script = channel ? `<script src="${origin}/widget.js" data-agent="${channel.public_id}"` : "";
   const snippet = !channel ? "" : inline
-    ? `<div id="openlivery-chat"></div>\n${script} data-mode="inline" data-target="#openlivery-chat" async></script>`
+    ? `<div id="renoai-chat"></div>\n${script} data-mode="inline" data-target="#renoai-chat" async></script>`
     : `${script} data-color="${color}" data-position="${position}" async></script>`;
   const live = Boolean(channel && channel.is_enabled);
   const patchLook = (patch: Partial<WidgetAppearance>) => setLook((current) => ({ ...current, ...patch }));

@@ -1,9 +1,9 @@
-name: openlivery
+name: renoai
 
 services:
   db:
     image: postgres:17.6-alpine
-    container_name: openlivery_db
+    container_name: renoai_db
     env_file:
       - .env.docker
     volumes:
@@ -23,8 +23,8 @@ services:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-api:${OPENLIVERY_VERSION:-latest}
-    container_name: openlivery_api
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-api:${RENOAI_VERSION:-latest}
+    container_name: renoai_api
     env_file:
       - .env.docker
     environment:
@@ -54,8 +54,8 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-web:${OPENLIVERY_VERSION:-latest}
-    container_name: openlivery_web
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-web:${RENOAI_VERSION:-latest}
+    container_name: renoai_web
     environment:
       # Used server-side by proxy.ts to resolve custom portal domains.
       BACKEND_INTERNAL_URL: http://api:8000
@@ -74,8 +74,8 @@ services:
     build:
       context: ./apps/whatsapp
       dockerfile: Dockerfile
-    image: ${OPENLIVERY_IMAGE_PREFIX:-ghcr.io/sarrazola/openlivery}-whatsapp:${OPENLIVERY_VERSION:-latest}
-    container_name: openlivery_whatsapp
+    image: ${RENOAI_IMAGE_PREFIX:-ghcr.io/renoai/reno-ai}-whatsapp:${RENOAI_VERSION:-latest}
+    container_name: renoai_whatsapp
     env_file:
       - .env.docker
     environment:
@@ -104,7 +104,7 @@ services:
   # this port for TLS in production.
   proxy:
     image: caddy:2-alpine
-    container_name: openlivery_proxy
+    container_name: renoai_proxy
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
     ports:

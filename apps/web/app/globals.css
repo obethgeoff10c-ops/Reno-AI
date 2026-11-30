@@ -1708,9 +1708,10 @@ button.back-link { padding: 0; border: 0; background: transparent; cursor: point
   .wa-actions .button, .wa-actions-side { width: 100%; }
 }
 
-/* RENO AI brand mark — legacy .openlivery-icon class kept as a no-op alias
-   so any third-party embed snippet referencing it doesn't break. The actual
-   brand mark is now rendered by <RenoLogo> / <RenoMark> SVG components. */
+/* RENO AI brand mark — .renoai-icon is canonical; legacy .openlivery-icon class
+   kept as a no-op alias so any third-party embed snippet referencing it doesn't
+   break. The actual brand mark is now rendered by <RenoLogo> / <RenoMark> SVG components. */
+.renoai-icon,
 .openlivery-icon {
   width: 32px !important;
   height: 32px !important;
@@ -1726,6 +1727,7 @@ button.back-link { padding: 0; border: 0; background: transparent; cursor: point
   overflow: hidden;
   position: relative;
 }
+.renoai-icon img,
 .openlivery-icon img {
   width: 112px !important;
   max-width: none !important;
@@ -1736,10 +1738,15 @@ button.back-link { padding: 0; border: 0; background: transparent; cursor: point
   object-fit: contain;
   opacity: 0;
 }
+.renoai-icon::after,
 .openlivery-icon::after { content: ""; width: 6px; position: absolute; inset: 0 0 0 auto; z-index: 2; background: transparent; }
+.brand .renoai-icon,
 .brand .openlivery-icon { width: 30px !important; height: 30px !important; min-width: 30px; }
+.brand .renoai-icon img,
 .brand .openlivery-icon img { width: 106px !important; height: 106px !important; top: -36px; left: -14px; opacity: 0; }
+.preview-logo.renoai-icon,
 .preview-logo.openlivery-icon { width: 30px !important; height: 30px !important; min-width: 30px; }
+.preview-logo.renoai-icon img,
 .preview-logo.openlivery-icon img { width: 106px !important; height: 106px !important; top: -36px; left: -14px; opacity: 0; }
 
 .brand-row { padding-bottom: 16px; }
@@ -1825,6 +1832,7 @@ input:focus, textarea:focus, select:focus, .phone-input:focus-within { border-co
 .wa-side > svg { color: var(--green-text); }
 
 /* access-brand holds the RENO AI SVG logo directly now; the legacy class is a no-op */
+.access-brand > .renoai-icon,
 .access-brand > .openlivery-icon { background: transparent !important; }
 .access-brand strong { color: var(--accent-text); font-size: 16px; }
 .preview-logo, .preview-icon { color: var(--accent-text); background: var(--accent-soft); }

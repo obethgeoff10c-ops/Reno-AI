@@ -1,10 +1,10 @@
 """The ElevenLabs Agents API, with the agency's own key.
 
-OpenLivery keeps one ElevenLabs agent per phone line, carrying the
-OpenLivery agent's prompt: ElevenLabs runs the whole call (speech
+RENO AI keeps one ElevenLabs agent per phone line, carrying the
+RENO AI agent's prompt: ElevenLabs runs the whole call (speech
 recognition, turn taking, the model, the voice). Numbers are imported into
 the workspace and assigned to that agent, and the agent's tools are webhook
-tools that call OpenLivery back.
+tools that call RENO AI back.
 """
 
 import re
@@ -55,7 +55,7 @@ async def _request(api_key: str, method: str, path: str, **kwargs) -> dict:
 
 def _unauthorized(response: httpx.Response) -> str:
     """A restricted key answers 401 naming the permission it lacks; say which,
-    since the fix is on the key and not in OpenLivery."""
+    since the fix is on the key and not in RENO AI."""
     message = _detail(response)
     missing = re.search(r"missing the permission (\w+)", message)
     if missing:

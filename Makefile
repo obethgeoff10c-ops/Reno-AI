@@ -1,4 +1,4 @@
-# OpenLivery — developer commands
+# RENO AI — developer commands
 # Run `make` or `make help` to list targets.
 #
 # Override host ports if they clash with other local services, e.g.:

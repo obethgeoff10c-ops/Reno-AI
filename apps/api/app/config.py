@@ -97,6 +97,15 @@ class Settings(BaseSettings):
     # the note that the multi-domain gateway has to be enabled first.
     portal_domain_cname_target: str = ""
 
+    # SaaS Billing providers (Razorpay for India, Stripe globally).
+    # Leave empty when billing is not connected; checkout/webhooks validate
+    # real provider credentials and signatures before marking anything paid.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+
     model_config = SettingsConfigDict(
         env_file=(REPO_ROOT / ".env", APP_DIR / ".env"),
         env_file_encoding="utf-8",

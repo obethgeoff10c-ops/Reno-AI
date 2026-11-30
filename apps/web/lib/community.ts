@@ -1,6 +1,6 @@
 export const WHATSAPP_GROUP_URL = "https://chat.whatsapp.com/ECvFuV19o07IHxh94dvskZ";
 export const DISCORD_INVITE_URL = "https://discord.gg/DAVJgXEdTg";
-export const GITHUB_REPO = "sarrazola/openlivery";
+export const GITHUB_REPO = "renoai/reno-ai";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 
 export type CommunityLink = "whatsapp" | "discord" | "github";

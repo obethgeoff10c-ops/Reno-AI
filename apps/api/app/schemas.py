@@ -27,6 +27,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    mfa_code: str | None = None
 
 
 class AgencyOut(ORMModel):
@@ -51,6 +52,10 @@ class UserOut(ORMModel):
     name: str
     email: EmailStr
     role: str
+    rbac_role: str = "owner"
+    is_super_admin: bool = False
+    mfa_enabled: bool = False
+    email_verified: bool = False
     agency: AgencyOut
 
 

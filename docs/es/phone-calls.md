@@ -2,7 +2,7 @@
 
 > Read in English: [phone-calls.md](../en/phone-calls.md)
 
-Un **agente de voz** contesta el número de teléfono de un cliente. ElevenLabs Agents atiende cada llamada: escucha a quien llama, decide cuándo terminó o lo interrumpió, piensa con uno de sus propios modelos y habla con la voz del agente. OpenLivery es donde se configura el agente. Escribe en ElevenLabs las instrucciones, los datos del negocio, las preguntas frecuentes, el saludo, la voz, el modelo y las herramientas del agente, y los vuelve a escribir cada vez que cambian, así que un turno de la llamada nunca espera a OpenLivery. El número sigue en tu operador telefónico, Twilio o Telnyx, y queda apuntando a ElevenLabs cuando agregas la línea.
+Un **agente de voz** contesta el número de teléfono de un cliente. ElevenLabs Agents atiende cada llamada: escucha a quien llama, decide cuándo terminó o lo interrumpió, piensa con uno de sus propios modelos y habla con la voz del agente. RENO AI es donde se configura el agente. Escribe en ElevenLabs las instrucciones, los datos del negocio, las preguntas frecuentes, el saludo, la voz, el modelo y las herramientas del agente, y los vuelve a escribir cada vez que cambian, así que un turno de la llamada nunca espera a RENO AI. El número sigue en tu operador telefónico, Twilio o Telnyx, y queda apuntando a ElevenLabs cuando agregas la línea.
 
 Cada llamada se vuelve una conversación en la bandeja, en el canal **Teléfono**, con su transcripción, duración, costo y un resumen.
 
@@ -13,7 +13,7 @@ En **Ajustes**, sección **Llamadas telefónicas**:
 - **ElevenLabs**: una llave de API con permiso de escritura en Agents, Voices y Webhooks. Al guardarla se comprueba con ElevenLabs y se dice qué permiso le falta, si le falta alguno. ElevenLabs cobra los minutos y el modelo a esa cuenta.
 - **Operador telefónico**: el Account SID y el Auth Token de **Twilio**, o una llave de API de **Telnyx**. Los números que ya tienes ahí aparecen al agregar una línea. El operador cobra las llamadas a esa cuenta.
 
-OpenLivery debe estar accesible desde internet por HTTPS, porque ElevenLabs lo llama durante y después de cada llamada. Usa `PHONE_PUBLIC_URL`, o `FRONTEND_URL` si está vacía (ver [configuración](configuration.md)).
+RENO AI debe estar accesible desde internet por HTTPS, porque ElevenLabs lo llama durante y después de cada llamada. Usa `PHONE_PUBLIC_URL`, o `FRONTEND_URL` si está vacía (ver [configuración](configuration.md)).
 
 ## El agente de voz
 
@@ -28,20 +28,20 @@ El horario del agente, los seguimientos y el playground no aplican a las llamada
 
 ## Agregar una línea
 
-En **Canales** del cliente, agrega un número de teléfono: elige el agente de voz y uno de los números del operador. OpenLivery crea el agente de la línea en ElevenLabs, importa allí el número (uno de Twilio directamente, uno de Telnyx por una conexión SIP que crea) y la línea queda **Conectada**. Si algo falla, la línea dice por qué y **Conectar de nuevo** lo reintenta.
+En **Canales** del cliente, agrega un número de teléfono: elige el agente de voz y uno de los números del operador. RENO AI crea el agente de la línea en ElevenLabs, importa allí el número (uno de Twilio directamente, uno de Telnyx por una conexión SIP que crea) y la línea queda **Conectada**. Si algo falla, la línea dice por qué y **Conectar de nuevo** lo reintenta.
 
 ## Durante la llamada
 
-Cuando entra una llamada, antes del saludo, ElevenLabs le pregunta a OpenLivery quién llama. El agente recibe lo que sabría en el chat: el contacto del cliente para ese número con los datos ya guardados, los datos que aún tiene que pedir y un resumen de su último caso. Los contactos son de cada cliente, así que un número conocido por un cliente es un contacto nuevo para otro. La conversación se abre en ese momento, así que la llamada aparece en la bandeja mientras suena. ElevenLabs documenta esta consulta para números de Twilio; en una llamada que no la hace, el agente empieza sin ese contexto.
+Cuando entra una llamada, antes del saludo, ElevenLabs le pregunta a RENO AI quién llama. El agente recibe lo que sabría en el chat: el contacto del cliente para ese número con los datos ya guardados, los datos que aún tiene que pedir y un resumen de su último caso. Los contactos son de cada cliente, así que un número conocido por un cliente es un contacto nuevo para otro. La conversación se abre en ese momento, así que la llamada aparece en la bandeja mientras suena. ElevenLabs documenta esta consulta para números de Twilio; en una llamada que no la hace, el agente empieza sin ese contexto.
 
-Durante la llamada el agente puede usar herramientas, cada una es una petición de ElevenLabs a OpenLivery:
+Durante la llamada el agente puede usar herramientas, cada una es una petición de ElevenLabs a RENO AI:
 
 - **Conocimiento**: los documentos cortos van en el prompt del agente. Cuando suman más de unos 16.000 caracteres, el agente los consulta con `search_knowledge`.
 - **Datos del contacto**: `save_contact_field` guarda lo que dice quien llama (su nombre, su correo o uno de los campos propios del cliente) en su contacto, igual que en el chat.
 - **Pasar a una persona**: sin número de transferencia, `escalate_to_human` deja el caso abierto para el equipo, asignado como la escalada asigna los chats, y la conversación no se cierra al colgar.
 - **Las herramientas propias del agente**: sus herramientas HTTP y servidores MCP ([herramientas personalizadas](custom-tools.md)) también funcionan en llamadas. Mientras corre una herramienta lenta, la voz dice algo natural para que la línea nunca quede en silencio.
 
-Cada petición lleva un secreto que ElevenLabs guarda entre los secretos del espacio de trabajo; OpenLivery guarda solo su hash.
+Cada petición lleva un secreto que ElevenLabs guarda entre los secretos del espacio de trabajo; RENO AI guarda solo su hash.
 
 ## Al terminar la llamada
 

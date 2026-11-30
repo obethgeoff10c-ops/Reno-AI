@@ -16,7 +16,7 @@ other channels, and a person can take any of them over.
 
 Open the client, then **Channels** and **Telegram**. Pick the agent that
 answers, optionally a name for the inbox, paste the token and choose
-**Connect bot**. OpenLivery checks the token with Telegram, stores it encrypted
+**Connect bot**. RENO AI checks the token with Telegram, stores it encrypted
 and points the bot's webhook at this deployment. A client can connect several
 bots; a bot belongs to one client at a time.
 
