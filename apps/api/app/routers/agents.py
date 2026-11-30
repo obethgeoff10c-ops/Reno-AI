@@ -1,9 +1,12 @@
+import asyncio
 import re
+import time
 import uuid
 from io import BytesIO
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, joinedload
@@ -11,7 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import Agent, AgentCaptureField, AgentMediaAsset, AgentQA, AgentTool, Client, EscalationRule, KnowledgeChunk, KnowledgeDocument, PortalUser, Team, User, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
+from ..models import Agent, AgentCaptureField, AgentMediaAsset, AgentQA, AgentTool, AgentVersion, Client, EscalationRule, KnowledgeChunk, KnowledgeCollection, KnowledgeDocument, PortalUser, Team, User, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
 from ..schemas import (
     AgentCreate, AgentOut, AgentPromptOut, AgentUpdate, CaptureConfigIn, CaptureConfigOut, CaptureFieldOut, ContactFieldOut,
     DocumentOut, EscalationConfigIn, EscalationConfigOut, FollowUpConfigIn, FollowUpConfigOut, FollowUpToolOut, MediaAssetOut,
@@ -20,9 +23,12 @@ from ..schemas import (
     check_reply_delay,
 )
 from ..services import phone_calls
+from ..services.ai import chat_completion
 from ..services.capture import CAPTURE_CHANNELS, field_definitions
 from ..services.follow_ups import FOLLOW_UP_CHANNELS, MAX_MINUTES, MIN_MINUTES, check_schedule, exposed_tool_names, usable_tools
 from ..services.knowledge import build_system_prompt, embed_document_chunks, reindex_agent, reindex_document
+from ..services.knowledge_extract import SUPPORTED_EXTENSIONS, crawl_url, extract_text_from_upload
+from ..services.providers import resolve_provider_credentials
 from ..services.attachments import content_disposition, is_inline_safe
 from ..services.media_library import (
     MAX_DESCRIPTION_CHARS, MAX_FILE_UPLOAD_BYTES, MAX_MEDIA_ASSETS, MAX_NAME_CHARS, MediaValidationError, guess_mime, normalize_upload,
@@ -103,10 +109,42 @@ def get_agent(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = D
     return _agent(db, user, agent_id)
 
 
+_SNAPSHOT_FIELDS = (
+    "name", "role", "description", "status", "tags", "provider", "model",
+    "fallback_provider", "fallback_model", "instructions", "personality",
+    "brief_summary", "brief_products", "brief_audience", "brief_policies",
+    "brief_dos", "brief_donts", "prompt_language", "temperature", "max_tokens",
+    "memory_limit", "memory_enabled", "memory_retention_days",
+    "workflow_graph", "approval_required_tools", "handoff_agent_ids",
+    "is_active", "schedule_enabled", "schedule_slots",
+)
+
+
+def _agent_snapshot(agent: Agent) -> dict:
+    return {field: getattr(agent, field) for field in _SNAPSHOT_FIELDS}
+
+
+def _record_version(db: Session, agent: Agent, user_id: uuid.UUID | None, note: str = "") -> None:
+    latest = db.scalar(
+        select(func.max(AgentVersion.version_number)).where(AgentVersion.agent_id == agent.id)
+    ) or 0
+    db.add(
+        AgentVersion(
+            agent_id=agent.id,
+            agency_id=agent.agency_id,
+            version_number=latest + 1,
+            snapshot=_agent_snapshot(agent),
+            change_note=note,
+            created_by=user_id,
+        )
+    )
+
+
 @router.patch("/{agent_id}", response_model=AgentOut)
 async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     agent = _agent(db, user, agent_id)
     values = payload.model_dump(exclude_unset=True)
+    change_note = str(values.pop("change_note", "") or "")
     client_id = values.get("client_id", agent.client_id)
     if client_id != agent.client_id and _channels_of(db, agent):
         raise HTTPException(
@@ -125,6 +163,10 @@ async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = 
         _check_voice_model(values["model"])
     if "transfer_number" in values:
         values["transfer_number"] = _transfer_number(values["transfer_number"])
+    if "status" in values and "is_active" not in values:
+        values["is_active"] = values["status"] in ("published", "testing")
+    if values:
+        _record_version(db, agent, user.id, change_note)
     for key, value in values.items():
         setattr(agent, key, value)
     db.commit()
@@ -217,28 +259,48 @@ def list_documents(agent_id: uuid.UUID, db: Session = Depends(get_db), user: Use
 async def upload_document(
     agent_id: uuid.UUID,
     file: UploadFile = File(...),
+    collection_id: uuid.UUID | None = Form(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     agent = _agent(db, user, agent_id)
     original_name = file.filename or "document.pdf"
-    if file.content_type != "application/pdf" and not original_name.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are allowed")
+    lower_name = original_name.lower()
+    if not lower_name.endswith(SUPPORTED_EXTENSIONS):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Supported formats: {', '.join(SUPPORTED_EXTENSIONS)}",
+        )
+    if collection_id is not None:
+        col = db.scalar(
+            select(KnowledgeCollection).where(
+                KnowledgeCollection.id == collection_id,
+                KnowledgeCollection.agent_id == agent.id,
+            )
+        )
+        if not col:
+            raise HTTPException(status_code=404, detail="Collection not found")
     data = await file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
-        raise HTTPException(status_code=413, detail="The PDF exceeds the 20 MB limit")
+        raise HTTPException(status_code=413, detail="The file exceeds the 20 MB limit")
 
-    safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.pdf"
-    document = KnowledgeDocument(agent_id=agent.id, filename=safe_name, file_data=data, status="processed")
+    safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.txt"
+    document = KnowledgeDocument(
+        agent_id=agent.id,
+        collection_id=collection_id,
+        filename=safe_name,
+        doc_type="upload",
+        file_data=data,
+        status="processed",
+    )
     try:
-        reader = PdfReader(BytesIO(data))
-        document.extracted_text = "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
+        document.extracted_text = extract_text_from_upload(safe_name, data)
         if not document.extracted_text:
             document.status = "error"
-            document.error_message = "No extractable text was found in the PDF. It may be a scanned document."
+            document.error_message = "No extractable text was found in the document."
     except Exception:
         document.status = "error"
-        document.error_message = "The PDF could not be processed. Check that the file is not damaged or protected."
+        document.error_message = "The document could not be processed. Check that the file is not damaged or protected."
     db.add(document)
     db.commit()
     db.refresh(document)
@@ -643,3 +705,332 @@ def replace_follow_up_config(
     db.commit()
     db.refresh(agent)
     return _follow_up_out(db, agent)
+
+
+# ---------------------------------------------------------------------------
+# Avatar, Clone, Export/Import, Versions, Collections, URL Crawl, Compare
+# ---------------------------------------------------------------------------
+
+MAX_AVATAR_BYTES = 2 * 1024 * 1024
+AVATAR_MIMES = {"image/png", "image/jpeg", "image/webp"}
+
+
+@router.put("/{agent_id}/avatar")
+async def upload_avatar(
+    agent_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    agent = _agent(db, user, agent_id)
+    if file.content_type not in AVATAR_MIMES:
+        raise HTTPException(status_code=400, detail="Only PNG, JPEG, or WebP avatars are allowed")
+    raw = await file.read(MAX_AVATAR_BYTES + 1)
+    if len(raw) > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=413, detail="Avatar exceeds the 2 MB limit")
+    agent.avatar_data = raw
+    agent.avatar_mime = file.content_type
+    db.commit()
+    return {"ok": True, "mime": agent.avatar_mime}
+
+
+@router.get("/{agent_id}/avatar")
+def get_avatar(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    agent = _agent(db, user, agent_id)
+    if not agent.avatar_data:
+        raise HTTPException(status_code=404, detail="No avatar uploaded")
+    return Response(content=agent.avatar_data, media_type=agent.avatar_mime or "image/png")
+
+
+@router.delete("/{agent_id}/avatar", status_code=status.HTTP_204_NO_CONTENT)
+def delete_avatar(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    agent = _agent(db, user, agent_id)
+    agent.avatar_data = None
+    agent.avatar_mime = None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class CloneRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=180)
+    client_id: uuid.UUID | None = None
+
+
+@router.post("/{agent_id}/clone", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
+def clone_agent(
+    agent_id: uuid.UUID,
+    payload: CloneRequest | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    src = _agent(db, user, agent_id)
+    target_client_id = payload.client_id if payload and payload.client_id else src.client_id
+    _validate_client(db, user, target_client_id)
+    clone_name = (payload.name.strip() if payload and payload.name else "") or f"{src.name} (Copy)"
+    data = _agent_snapshot(src)
+    data["name"] = clone_name[:180]
+    data["status"] = "draft"
+    data["is_active"] = False
+    new_agent = Agent(
+        agency_id=user.agency_id,
+        client_id=target_client_id,
+        kind=src.kind,
+        voice_id=src.voice_id,
+        voice_name=src.voice_name,
+        greeting=src.greeting,
+        embedding_model=src.embedding_model,
+        **data,
+    )
+    db.add(new_agent)
+    db.flush()
+    for qa in db.scalars(select(AgentQA).where(AgentQA.agent_id == src.id)).all():
+        db.add(AgentQA(agent_id=new_agent.id, question=qa.question, answer=qa.answer, position=qa.position))
+    for tool in db.scalars(select(AgentTool).where(AgentTool.agent_id == src.id)).all():
+        db.add(
+            AgentTool(
+                agent_id=new_agent.id,
+                kind=tool.kind,
+                name=tool.name,
+                description=tool.description,
+                method=tool.method,
+                url=tool.url,
+                headers=tool.headers,
+                input_schema=tool.input_schema,
+                enabled=tool.enabled,
+            )
+        )
+    db.commit()
+    return _agent(db, user, new_agent.id)
+
+
+@router.get("/{agent_id}/export")
+def export_agent(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    agent = _agent(db, user, agent_id)
+    qas = db.scalars(select(AgentQA).where(AgentQA.agent_id == agent.id).order_by(AgentQA.position)).all()
+    tools = db.scalars(select(AgentTool).where(AgentTool.agent_id == agent.id)).all()
+    return {
+        "format": "reno-agent-v1",
+        "agent": _agent_snapshot(agent),
+        "qa_pairs": [{"question": q.question, "answer": q.answer} for q in qas],
+        "tools": [
+            {
+                "kind": t.kind,
+                "name": t.name,
+                "description": t.description,
+                "method": t.method,
+                "url": t.url,
+                "input_schema": t.input_schema,
+                "enabled": t.enabled,
+            }
+            for t in tools
+        ],
+    }
+
+
+class ImportAgentRequest(BaseModel):
+    client_id: uuid.UUID
+    bundle: dict
+
+
+@router.post("/import", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
+def import_agent(payload: ImportAgentRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _validate_client(db, user, payload.client_id)
+    raw_agent = payload.bundle.get("agent") if isinstance(payload.bundle, dict) else None
+    if not isinstance(raw_agent, dict) or not raw_agent.get("name"):
+        raise HTTPException(status_code=422, detail="Invalid agent export bundle")
+    filtered = {k: v for k, v in raw_agent.items() if k in _SNAPSHOT_FIELDS}
+    filtered["status"] = "draft"
+    filtered["is_active"] = False
+    new_agent = Agent(agency_id=user.agency_id, client_id=payload.client_id, **filtered)
+    db.add(new_agent)
+    db.flush()
+    for idx, qa in enumerate(payload.bundle.get("qa_pairs") or []):
+        if isinstance(qa, dict) and qa.get("question") and qa.get("answer"):
+            db.add(AgentQA(agent_id=new_agent.id, question=qa["question"], answer=qa["answer"], position=idx))
+    for tool in payload.bundle.get("tools") or []:
+        if isinstance(tool, dict) and tool.get("name") and tool.get("url"):
+            db.add(
+                AgentTool(
+                    agent_id=new_agent.id,
+                    kind=tool.get("kind", "http"),
+                    name=tool["name"],
+                    description=tool.get("description", ""),
+                    method=tool.get("method", "POST"),
+                    url=tool["url"],
+                    input_schema=tool.get("input_schema") or {"type": "object", "properties": {}},
+                    enabled=bool(tool.get("enabled", True)),
+                )
+            )
+    db.commit()
+    return _agent(db, user, new_agent.id)
+
+
+@router.get("/{agent_id}/versions")
+def list_versions(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    agent = _agent(db, user, agent_id)
+    rows = db.scalars(
+        select(AgentVersion).where(AgentVersion.agent_id == agent.id).order_by(AgentVersion.version_number.desc()).limit(50)
+    ).all()
+    return [
+        {
+            "id": str(v.id),
+            "version_number": v.version_number,
+            "change_note": v.change_note,
+            "snapshot": v.snapshot,
+            "created_at": v.created_at,
+        }
+        for v in rows
+    ]
+
+
+@router.post("/{agent_id}/versions/{version_id}/rollback", response_model=AgentOut)
+def rollback_version(
+    agent_id: uuid.UUID, version_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    agent = _agent(db, user, agent_id)
+    version = db.scalar(
+        select(AgentVersion).where(AgentVersion.id == version_id, AgentVersion.agent_id == agent.id)
+    )
+    if not version:
+        raise HTTPException(status_code=404, detail="Version not found")
+    _record_version(db, agent, user.id, f"Before rollback to v{version.version_number}")
+    for key, val in (version.snapshot or {}).items():
+        if key in _SNAPSHOT_FIELDS and hasattr(agent, key):
+            setattr(agent, key, val)
+    db.commit()
+    return _agent(db, user, agent.id)
+
+
+class CrawlUrlRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    collection_id: uuid.UUID | None = None
+
+
+@router.post("/{agent_id}/documents/crawl", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
+async def crawl_document_url(
+    agent_id: uuid.UUID, payload: CrawlUrlRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    agent = _agent(db, user, agent_id)
+    if not payload.url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=422, detail="URL must start with http:// or https://")
+    try:
+        title, text = await crawl_url(payload.url)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not crawl URL: {exc}") from exc
+    if not text.strip():
+        raise HTTPException(status_code=422, detail="No readable text was found at that URL")
+    doc = KnowledgeDocument(
+        agent_id=agent.id,
+        collection_id=payload.collection_id,
+        filename=title[:220],
+        source_url=payload.url,
+        doc_type="url",
+        file_data=text.encode("utf-8"),
+        extracted_text=text,
+        status="processed",
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    try:
+        await embed_document_chunks(db, agent, doc)
+    except Exception:
+        db.rollback()
+    return _document_out(doc)
+
+
+class CollectionCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=180)
+    description: str = ""
+
+
+@router.get("/{agent_id}/collections")
+def list_collections(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    agent = _agent(db, user, agent_id)
+    cols = db.scalars(
+        select(KnowledgeCollection).where(KnowledgeCollection.agent_id == agent.id).order_by(KnowledgeCollection.created_at.desc())
+    ).all()
+    return [{"id": str(c.id), "name": c.name, "description": c.description, "created_at": c.created_at} for c in cols]
+
+
+@router.post("/{agent_id}/collections", status_code=status.HTTP_201_CREATED)
+def create_collection(
+    agent_id: uuid.UUID, payload: CollectionCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    agent = _agent(db, user, agent_id)
+    col = KnowledgeCollection(
+        agent_id=agent.id,
+        agency_id=user.agency_id,
+        name=payload.name.strip(),
+        description=payload.description.strip(),
+    )
+    db.add(col)
+    db.commit()
+    db.refresh(col)
+    return {"id": str(col.id), "name": col.name, "description": col.description, "created_at": col.created_at}
+
+
+@router.delete("/{agent_id}/collections/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_collection(
+    agent_id: uuid.UUID, collection_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    agent = _agent(db, user, agent_id)
+    col = db.scalar(
+        select(KnowledgeCollection).where(KnowledgeCollection.id == collection_id, KnowledgeCollection.agent_id == agent.id)
+    )
+    if not col:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    db.delete(col)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class CompareModelTarget(BaseModel):
+    provider: str
+    model: str
+
+
+class CompareRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    targets: list[CompareModelTarget] = Field(min_length=1, max_length=4)
+
+
+@router.post("/{agent_id}/compare")
+async def compare_models(
+    agent_id: uuid.UUID, payload: CompareRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    agent = _agent(db, user, agent_id)
+    system = build_system_prompt(agent, "", with_time=True)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": payload.prompt}]
+
+    async def _run_target(target: CompareModelTarget) -> dict:
+        creds = resolve_provider_credentials(db, user.agency_id, target.provider)
+        if not creds:
+            return {"provider": target.provider, "model": target.model, "error": "No credentials configured for this provider"}
+        t0 = time.perf_counter()
+        try:
+            comp = await chat_completion(
+                target.provider,
+                creds[0],
+                creds[1],
+                target.model,
+                messages,
+                temperature=agent.temperature,
+                max_tokens=agent.max_tokens,
+            )
+            return {
+                "provider": target.provider,
+                "model": target.model,
+                "text": comp.text,
+                "input_tokens": comp.input_tokens,
+                "output_tokens": comp.output_tokens,
+                "cost_usd": comp.cost_usd,
+                "duration_ms": int((time.perf_counter() - t0) * 1000),
+            }
+        except HTTPException as exc:
+            return {"provider": target.provider, "model": target.model, "error": str(exc.detail)}
+        except Exception as exc:
+            return {"provider": target.provider, "model": target.model, "error": str(exc)}
+
+    results = await asyncio.gather(*(_run_target(t) for t in payload.targets))
+    return {"results": list(results)}

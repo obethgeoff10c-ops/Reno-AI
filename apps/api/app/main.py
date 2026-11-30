@@ -15,15 +15,24 @@ from .routers import (
     auth,
     catalog,
     clients,
+    collaboration,
     conversations,
+    crm,
     dashboard,
+    developer,
     domains,
+    enterprise_hub,
+    enterprise_workflows,
     industries,
+    marketplace,
+    memory,
     mobile,
     phone,
     portal,
     providers,
     reports,
+    testing,
+    v1_public,
     whatsapp,
     whatsapp_cloud,
     template_webhooks,
@@ -92,8 +101,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="OpenLivery API",
-    description="API to manage agencies, clients and AI agents.",
+    title="RENO AI API",
+    description="RENO AI — Enterprise AI Agent Creation Platform. Manage agencies, clients and AI agents.",
     version="0.5.0",
     lifespan=lifespan,
 )
@@ -141,3 +150,12 @@ app.include_router(social_webhook.public_router, prefix="/api")
 app.include_router(telegram.router, prefix="/api")
 app.include_router(phone.router, prefix="/api")
 app.include_router(phone.public_router, prefix="/api")
+app.include_router(memory.router, prefix="/api")
+app.include_router(marketplace.router, prefix="/api")
+app.include_router(developer.router, prefix="/api")
+app.include_router(testing.router, prefix="/api")
+app.include_router(v1_public.router, prefix="/api")
+app.include_router(enterprise_workflows.router, prefix="/api")
+app.include_router(enterprise_hub.router, prefix="/api")
+app.include_router(crm.router, prefix="/api")
+app.include_router(collaboration.router, prefix="/api")

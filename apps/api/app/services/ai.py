@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 # Attribution headers OpenRouter reads to label the app in its logs.
-APP_HEADERS = {"HTTP-Referer": "https://github.com/sarrazola/openlivery", "X-Title": "OpenLivery"}
+APP_HEADERS = {"HTTP-Referer": "https://renoai.app", "X-Title": "RENO AI"}
 
 
 @dataclass
@@ -82,13 +82,11 @@ async def chat_completion(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> Completion:
-    """Generate a reply through ``{base_url}/chat/completions``.
-
-    ``provider`` names the registry entry the credentials came from; every
-    supported provider speaks the same dialect, so it does not change the call.
-    """
+    """Generate a reply through the provider's chat endpoint."""
     try:
-        return await _chat_completions(base_url, api_key, model, messages, temperature, max_tokens)
+        if provider == "anthropic":
+            return await _anthropic_messages(base_url, api_key, model, messages, temperature, max_tokens)
+        return await _chat_completions(base_url, api_key, model, messages, temperature, max_tokens, provider=provider)
     except HTTPException:
         raise
     except (httpx.HTTPError, KeyError, ValueError, IndexError) as exc:
@@ -115,16 +113,76 @@ def sampling_params(temperature: float | None, max_tokens: int | None) -> dict:
     return sampling
 
 
-async def _chat_completions(base_url, api_key, model, messages, temperature, max_tokens) -> Completion:
-    payload = {
+async def _chat_completions(
+    base_url, api_key, model, messages, temperature, max_tokens, *, provider: str = "openrouter"
+) -> Completion:
+    payload: dict = {
         "model": model,
         "messages": [{"role": m["role"], "content": m["content"]} for m in messages],
+    }
+    if provider == "openrouter" or "openrouter.ai" in base_url:
         # Ask OpenRouter to price the call in the response, so the usage record
         # carries the real charge instead of waiting on a reconcile.
-        "usage": {"include": True},
-    }
+        payload["usage"] = {"include": True}
     data = await post_completion(chat_url(base_url), auth_headers(api_key), payload, sampling_params(temperature, max_tokens))
     return completion_from(extract_chat_text(data), read_usage(data), data)
+
+
+async def _anthropic_messages(
+    base_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float | None,
+    max_tokens: int | None,
+) -> Completion:
+    """Native Anthropic Messages API adapter (POST /v1/messages)."""
+    system_parts = [m["content"] for m in messages if m.get("role") == "system" and m.get("content")]
+    convo = [
+        {"role": "assistant" if m.get("role") == "assistant" else "user", "content": m["content"]}
+        for m in messages
+        if m.get("role") != "system"
+    ]
+    if not convo:
+        convo = [{"role": "user", "content": "Hello"}]
+    payload: dict = {
+        "model": model,
+        "messages": convo,
+        "max_tokens": max_tokens or 2048,
+    }
+    if system_parts:
+        payload["system"] = "\n\n".join(system_parts)
+    if temperature is not None:
+        payload["temperature"] = temperature
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+    }
+    url = f"{base_url.rstrip('/')}/messages"
+    async with httpx.AsyncClient(timeout=90) as client:
+        response = await client.post(url, headers=headers, json=payload)
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=502,
+            detail=f"The AI provider responded with an error: {_safe_provider_error(response)}",
+        )
+    data = response.json()
+    text = "".join(
+        block.get("text", "")
+        for block in (data.get("content") or [])
+        if isinstance(block, dict) and block.get("type") == "text"
+    ).strip()
+    if not text:
+        raise ValueError("empty response")
+    usage_raw = data.get("usage") or {}
+    return Completion(
+        text=text,
+        input_tokens=int(usage_raw.get("input_tokens") or 0),
+        output_tokens=int(usage_raw.get("output_tokens") or 0),
+        served_by="anthropic",
+        generation_id=str(data.get("id") or ""),
+    )
 
 
 def is_synthetic_reply(data: dict) -> bool:
@@ -264,21 +322,26 @@ def _safe_provider_error(response: httpx.Response) -> str:
 
 
 async def test_provider(provider: str, base_url: str, api_key: str) -> dict:
-    """Verify a key by asking the provider about it.
-
-    ``GET {base_url}/key`` needs a valid key and describes it (OpenRouter's
-    model list is public, so listing models would accept any string).
-    """
-    url = f"{base_url.rstrip('/')}/key"
+    """Verify a key by asking the provider about it."""
+    if provider == "openrouter":
+        url = f"{base_url.rstrip('/')}/key"
+        headers = {"Authorization": f"Bearer {api_key}", **APP_HEADERS}
+    elif provider == "anthropic":
+        url = f"{base_url.rstrip('/')}/models"
+        headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    else:
+        url = f"{base_url.rstrip('/')}/models"
+        headers = {"Authorization": f"Bearer {api_key}"}
     try:
         async with httpx.AsyncClient(timeout=25) as client:
-            response = await client.get(url, headers={"Authorization": f"Bearer {api_key}", **APP_HEADERS})
+            response = await client.get(url, headers=headers)
         if response.status_code < 400:
             try:
-                info = response.json().get("data") or {}
+                body = response.json()
+                info = body.get("data") if isinstance(body.get("data"), dict) else {}
             except (ValueError, AttributeError):
                 info = {}
-            remaining = info.get("limit_remaining")
+            remaining = info.get("limit_remaining") if isinstance(info, dict) else None
             message = "Key verified."
             if isinstance(remaining, (int, float)):
                 message = f"Key verified. Remaining credit: ${remaining:,.2f}."

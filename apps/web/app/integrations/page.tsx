@@ -1,30 +1,106 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, Building2, CheckCircle2, Cpu, KeyRound, Settings } from "lucide-react";
-import { api } from "@/lib/api";
+import { FormEvent, useEffect, useState } from "react";
+import { Cpu, KeyRound, MessageSquare, Plug, Plus, Settings, Trash2 } from "lucide-react";
+import { api, messageFrom } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 import { PROVIDERS } from "@/lib/providers";
-import { PageHead, StatusBadge } from "@/components/ui";
-import { TableSkeleton } from "@/components/skeleton";
-import type { Client, Provider } from "@/types";
+import { Modal, PageHead } from "@/components/ui";
+import { useToast } from "@/components/toast";
+import type { BusinessIntegrationItem, OmnichannelConnectorItem, Provider } from "@/types";
 
 export default function IntegrationsPage() {
   const { t } = useLanguage();
+  const toast = useToast();
   const [providers, setProviders] = useState<Provider[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [hub, setHub] = useState<BusinessIntegrationItem[]>([]);
+  const [connectors, setConnectors] = useState<OmnichannelConnectorItem[]>([]);
+  const [connecting, setConnecting] = useState<BusinessIntegrationItem | null>(null);
+  const [credToken, setCredToken] = useState("");
+  const [credExtra, setCredExtra] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [connOpen, setConnOpen] = useState(false);
+  const [connType, setConnType] = useState<"email" | "slack" | "teams" | "sms">("slack");
+  const [connName, setConnName] = useState("");
+  const [connSecret, setConnSecret] = useState("");
+
+  const load = async () => {
+    const [p, h, c] = await Promise.all([
+      api<Provider[]>("/providers"),
+      api<BusinessIntegrationItem[]>("/integrations-hub").catch(() => []),
+      api<OmnichannelConnectorItem[]>("/omnichannel/connectors").catch(() => []),
+    ]);
+    setProviders(p);
+    setHub(h);
+    setConnectors(c);
+  };
 
   useEffect(() => {
-    Promise.all([api<Provider[]>("/providers"), api<Client[]>("/clients")])
-      .then(([p, c]) => {
-        setProviders(p);
-        setClients(c);
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
+    load().catch(() => {});
   }, []);
+
+  const handleConnectHub = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!connecting) return;
+    setBusy(true);
+    try {
+      const credentials =
+        connecting.auth_type === "webhook"
+          ? { webhook_url: credToken.trim() }
+          : connecting.provider === "shopify"
+          ? { api_key: credToken.trim(), shop_domain: credExtra.trim() }
+          : connecting.provider === "wordpress"
+          ? { api_key: credToken.trim(), site_url: credExtra.trim() }
+          : { api_key: credToken.trim(), instance_url: credExtra.trim() };
+      await api(`/integrations-hub/${connecting.provider}/connect`, {
+        method: "POST",
+        body: JSON.stringify({ credentials }),
+      });
+      toast.success(`${connecting.label} verified and connected`);
+      setConnecting(null);
+      setCredToken("");
+      setCredExtra("");
+      await load();
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disconnectHub = async (provider: string) => {
+    await api(`/integrations-hub/${provider}`, { method: "DELETE" });
+    await load();
+  };
+
+  const handleCreateConnector = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const config =
+        connType === "slack"
+          ? { bot_token: connSecret.trim() }
+          : connType === "teams"
+          ? { webhook_url: connSecret.trim() }
+          : { account_sid: connSecret.trim(), auth_token: credExtra.trim() };
+      await api("/omnichannel/connectors", {
+        method: "POST",
+        body: JSON.stringify({ channel_type: connType, name: connName.trim(), config }),
+      });
+      toast.success("Channel verified and connected");
+      setConnOpen(false);
+      setConnName("");
+      setConnSecret("");
+      setCredExtra("");
+      await load();
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="page">
@@ -33,13 +109,80 @@ export default function IntegrationsPage() {
         title={t("integrations.title")}
         description={t("integrations.description")}
         action={
-          <Link href="/settings" className="button secondary">
-            <Settings size={16} strokeWidth={1.5} /> {t("integrations.manageKeys")}
-          </Link>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="button primary" onClick={() => setConnOpen(true)}>
+              <Plus size={15} /> Connect Channel
+            </button>
+            <Link href="/settings" className="button secondary">
+              <Settings size={16} strokeWidth={1.5} /> {t("integrations.manageKeys")}
+            </Link>
+          </div>
         }
       />
 
       <section className="section-block" style={{ marginTop: 0 }}>
+        <div className="section-heading">
+          <div>
+            <h2>Business Integrations Hub</h2>
+            <p>Connect external SaaS platforms. Integrations only show as Connected after live API verification succeeds.</p>
+          </div>
+        </div>
+        <div className="connection-list">
+          {hub.map((item) => (
+            <div className="connection-card" key={item.provider}>
+              <span className="connection-icon"><Plug size={18} strokeWidth={1.5} /></span>
+              <div className="connection-main">
+                <div>
+                  <h3>{item.label}</h3>
+                  <span className={item.status === "connected" ? "pill green" : "pill"}>
+                    {item.status === "connected" ? "Connected" : item.requires_external_oauth ? "Requires OAuth Config" : "Disconnected"}
+                  </span>
+                </div>
+                <p>{item.account_label || item.last_error || `${item.category} · ${item.auth_type}`}</p>
+              </div>
+              <div className="connection-actions">
+                {item.status === "connected" ? (
+                  <button type="button" className="button secondary small" onClick={() => disconnectHub(item.provider)}>Disconnect</button>
+                ) : (
+                  <button type="button" className="button secondary small" onClick={() => setConnecting(item)}>Connect</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="section-block">
+        <div className="section-heading">
+          <div>
+            <h2>Omnichannel Connectors (Email, Slack, MS Teams, SMS)</h2>
+            <p>Verified messaging channels alongside WhatsApp, Instagram, Messenger, Telegram, Web Chat, and Voice.</p>
+          </div>
+        </div>
+        {connectors.length ? (
+          <div className="table-shell">
+            <table className="data-table">
+              <thead><tr><th>Channel</th><th>Name</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {connectors.map((c) => (
+                  <tr key={c.id}>
+                    <td><span className="pill"><MessageSquare size={12} style={{ marginRight: 4 }} /> {c.channel_type}</span></td>
+                    <td><strong>{c.name}</strong></td>
+                    <td><span className="pill green">{c.status}</span></td>
+                    <td style={{ textAlign: "right" }}>
+                      <button type="button" className="button secondary" onClick={() => api(`/omnichannel/connectors/${c.id}`, { method: "DELETE" }).then(load)}>
+                        <Trash2 size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p style={{ fontSize: 13, color: "var(--muted)" }}>No additional omnichannel connectors verified yet.</p>}
+      </section>
+
+      <section className="section-block">
         <div className="section-heading">
           <div>
             <h2>{t("integrations.providersHeading")}</h2>
@@ -56,16 +199,12 @@ export default function IntegrationsPage() {
                 <div className="connection-main">
                   <div>
                     <h3>{preset.label}</h3>
-                    <span className={configured ? "pill green" : "pill"}>
-                      {configured ? t("integrations.connected") : t("integrations.notConfigured")}
-                    </span>
+                    <span className={configured ? "pill green" : "pill"}>{configured ? t("integrations.connected") : t("integrations.notConfigured")}</span>
                   </div>
                   <p>{state?.api_key_masked || t("integrations.keyHint")}</p>
                 </div>
                 <div className="connection-actions">
-                  <Link href="/settings" className="button secondary small">
-                    <KeyRound size={14} strokeWidth={1.5} /> {t("common.configure")}
-                  </Link>
+                  <Link href="/settings" className="button secondary small"><KeyRound size={14} strokeWidth={1.5} /> {t("common.configure")}</Link>
                 </div>
               </div>
             );
@@ -73,56 +212,54 @@ export default function IntegrationsPage() {
         </div>
       </section>
 
-      <section className="section-block">
-        <div className="section-heading">
-          <div>
-            <h2>{t("integrations.channelsHeading")}</h2>
-            <p>{t("integrations.channelsCopy")}</p>
-          </div>
-        </div>
-        {!loaded ? (
-          <TableSkeleton columns={4} rows={4} />
-        ) : (
-          <div className="table-shell">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t("clients.list.colClient")}</th>
-                  <th>{t("clients.list.colPortal")}</th>
-                  <th>{t("clients.list.colStatus")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((client) => (
-                  <tr key={client.id}>
-                    <td>
-                      <Link href={`/clients/${client.id}/channels`} className="entity-cell">
-                        <span className="entity-avatar"><Building2 size={16} strokeWidth={1.5} /></span>
-                        <span>
-                          <strong>{client.name}</strong>
-                          <small>{t("integrations.manageChannels")}</small>
-                        </span>
-                      </Link>
-                    </td>
-                    <td>
-                      <span className={client.portal_enabled ? "pill green" : "pill"}>
-                        {client.portal_enabled ? <><CheckCircle2 size={12} strokeWidth={1.5} style={{ marginRight: 4 }} /> {t("clients.list.portalPublished")}</> : t("clients.list.portalUnpublished")}
-                      </span>
-                    </td>
-                    <td><StatusBadge active={client.is_active} /></td>
-                    <td>
-                      <Link href={`/clients/${client.id}/channels`} className="row-arrow" aria-label={client.name}>
-                        <ArrowRight size={16} strokeWidth={1.5} />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {connecting && (
+        <Modal open title={`Connect ${connecting.label}`} onClose={() => setConnecting(null)}>
+          <form onSubmit={handleConnectHub} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <label className="field">
+              <span>{connecting.auth_type === "webhook" ? "Webhook URL" : connecting.auth_type === "oauth2" ? "OAuth Access Token" : "API Key / Token"}</span>
+              <input className="input" value={credToken} onChange={(e) => setCredToken(e.target.value)} required />
+            </label>
+            {(connecting.provider === "shopify" || connecting.provider === "wordpress" || connecting.provider === "salesforce" || connecting.provider === "zoho_crm") && (
+              <label className="field">
+                <span>{connecting.provider === "shopify" ? "Shop Domain (e.g. store.myshopify.com)" : "Site / Instance URL"}</span>
+                <input className="input" value={credExtra} onChange={(e) => setCredExtra(e.target.value)} required />
+              </label>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="button secondary" onClick={() => setConnecting(null)}>{t("common.cancel")}</button>
+              <button type="submit" className="button primary" disabled={busy}>{busy ? "Verifying…" : "Verify & Connect"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {connOpen && (
+        <Modal open title="Connect Omnichannel Channel" onClose={() => setConnOpen(false)}>
+          <form onSubmit={handleCreateConnector} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <label className="field">
+              <span>Channel Type</span>
+              <select className="input" value={connType} onChange={(e) => setConnType(e.target.value as typeof connType)}>
+                <option value="slack">Slack Bot</option>
+                <option value="teams">Microsoft Teams Webhook</option>
+                <option value="sms">Twilio SMS</option>
+                <option value="email">Email (SMTP)</option>
+              </select>
+            </label>
+            <label className="field"><span>Channel Name</span><input className="input" value={connName} onChange={(e) => setConnName(e.target.value)} required /></label>
+            <label className="field">
+              <span>{connType === "teams" ? "Webhook URL" : connType === "sms" ? "Twilio Account SID" : "Bot Token / Username"}</span>
+              <input className="input" value={connSecret} onChange={(e) => setConnSecret(e.target.value)} required />
+            </label>
+            {connType === "sms" && (
+              <label className="field"><span>Twilio Auth Token</span><input className="input" value={credExtra} onChange={(e) => setCredExtra(e.target.value)} required /></label>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="button secondary" onClick={() => setConnOpen(false)}>{t("common.cancel")}</button>
+              <button type="submit" className="button primary" disabled={busy}>{busy ? "Verifying…" : "Verify & Connect"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -146,10 +146,10 @@ CALLER = {
 
 # Every tool of a line carries these, filled in by ElevenLabs and never by
 # the model: which call it is and who is calling.
-CALL_ARG = "openlivery_call_id"
-CALLER_ARG = "openlivery_caller"
+CALL_ARG = "renoai_call_id"
+CALLER_ARG = "renoai_caller"
 # The header ElevenLabs sends on every callback, with the account's secret.
-TOKEN_HEADER = "X-OpenLivery-Token"
+TOKEN_HEADER = "X-RenoAI-Token"
 # Documents up to this size ride in the line's prompt; past it the agent looks
 # them up, so a call does not carry a long document on every turn.
 CALL_KNOWLEDGE_IN_PROMPT = 16_000

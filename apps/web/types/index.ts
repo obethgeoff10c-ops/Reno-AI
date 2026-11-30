@@ -81,6 +81,18 @@ export type Agent = {
   audio_model: string;
   embedding_model: string;
   is_active: boolean;
+  status?: AgentStatus;
+  role?: string;
+  description?: string;
+  avatar_mime?: string | null;
+  tags?: string[];
+  workflow_graph?: WorkflowGraph;
+  fallback_provider?: string;
+  fallback_model?: string;
+  memory_enabled?: boolean;
+  memory_retention_days?: number;
+  approval_required_tools?: string[];
+  handoff_agent_ids?: string[];
   // On duty only inside these slots when enabled; times are "HH:MM" in the
   // client's timezone and the day is 0 (Monday) to 6 (Sunday).
   schedule_enabled: boolean;
@@ -142,7 +154,10 @@ export type MediaAsset = {
 
 export type KnowledgeDocument = {
   id: string;
+  collection_id?: string | null;
   filename: string;
+  source_url?: string | null;
+  doc_type?: "upload" | "url" | "text";
   status: "processed" | "error" | "pending";
   error_message: string | null;
   character_count: number;
@@ -704,3 +719,263 @@ export type ConversationReportRow = {
 };
 export type ConversationReportPage = { items: ConversationReportRow[]; total: number; summary: OpsMetrics };
 export type ConversationFacets = { with_ad: number; without_ad: number; facets: { key: string; values: { value: string; count: number }[] }[] };
+
+export type AgentStatus = "draft" | "testing" | "published" | "paused" | "archived";
+
+export type WorkflowNodeType =
+  | "trigger"
+  | "llm"
+  | "ai_agent"
+  | "knowledge"
+  | "tool"
+  | "api_request"
+  | "condition"
+  | "delay"
+  | "database"
+  | "email"
+  | "whatsapp"
+  | "notification"
+  | "approval"
+  | "transform"
+  | "loop"
+  | "handoff"
+  | "response";
+
+export type WorkflowNode = {
+  id: string;
+  type: WorkflowNodeType;
+  label: string;
+  x: number;
+  y: number;
+  config?: Record<string, unknown>;
+};
+
+export type WorkflowEdge = {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+};
+
+export type WorkflowGraph = {
+  nodes?: WorkflowNode[];
+  edges?: WorkflowEdge[];
+};
+
+export type AgentVersion = {
+  id: string;
+  version_number: number;
+  change_note: string;
+  snapshot: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AgentMemory = {
+  id: string;
+  agent_id: string;
+  contact_identifier: string;
+  kind: "fact" | "summary" | "preference";
+  content: string;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type KnowledgeCollection = {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+};
+
+export type AgentTemplate = {
+  id: string;
+  agency_id: string | null;
+  is_builtin: boolean;
+  name: string;
+  description: string;
+  role: string;
+  industry: string;
+  avatar_url: string;
+  config: Record<string, unknown>;
+  is_public: boolean;
+  is_featured: boolean;
+  use_count: number;
+  tags: string[];
+  avg_rating: number | null;
+  review_count: number;
+  created_at: string;
+};
+
+export type ApiKeyItem = {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  is_enabled: boolean;
+  last_used_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  token?: string;
+};
+
+export type AgentWebhook = {
+  id: string;
+  agent_id: string;
+  name: string;
+  url: string;
+  events: string[];
+  secret_hint: string | null;
+  is_enabled: boolean;
+  last_triggered_at: string | null;
+  created_at: string;
+};
+
+export type TestSession = {
+  id: string;
+  name: string;
+  messages: { role: string; content: string; tool_calls?: unknown[]; sources?: unknown[] }[];
+  model_used: string;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number | null;
+  created_at: string;
+};
+
+export type AgentApproval = {
+  id: string;
+  agent_id: string;
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  status: "pending" | "approved" | "rejected";
+  review_note: string;
+  result: string;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+export type AgentTask = {
+  id: string;
+  agent_id: string;
+  target_agent_id: string | null;
+  title: string;
+  input_text: string;
+  output_text: string;
+  status: "pending" | "running" | "waiting_approval" | "completed" | "failed";
+  steps: Record<string, unknown>[];
+  error: string | null;
+  tokens_used: number;
+  cost_usd: number | null;
+  created_at: string;
+  completed_at: string | null;
+};
+
+export type DeveloperUsage = {
+  total_requests: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number;
+  active_api_keys: number;
+  active_webhooks: number;
+};
+
+export type AutomationWorkflow = {
+  id: string;
+  name: string;
+  description: string;
+  status: "draft" | "published" | "paused";
+  trigger_type: "manual" | "schedule" | "webhook" | "event";
+  trigger_config: Record<string, unknown>;
+  graph: WorkflowGraph;
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WorkflowRun = {
+  id: string;
+  status: string;
+  logs: Record<string, unknown>[];
+  error: string | null;
+  started_at: string;
+  completed_at: string | null;
+};
+
+export type BusinessIntegrationItem = {
+  id: string | null;
+  provider: string;
+  label: string;
+  auth_type: string;
+  category: string;
+  requires_external_oauth: boolean;
+  status: "connected" | "disconnected" | "error";
+  account_label: string;
+  scopes: string[];
+  last_error: string | null;
+  last_synced_at: string | null;
+};
+
+export type OmnichannelConnectorItem = {
+  id: string;
+  channel_type: "email" | "slack" | "teams" | "sms";
+  name: string;
+  agent_id: string | null;
+  status: string;
+  last_error: string | null;
+  verified_at: string | null;
+};
+
+export type CrmContact = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  lead_score: number;
+  lifecycle_stage: string;
+  segment: string;
+  company_id: string | null;
+  created_at: string;
+};
+
+export type CrmDeal = {
+  id: string;
+  title: string;
+  stage: "lead" | "qualified" | "proposal" | "negotiation" | "won" | "lost";
+  value_usd: number;
+  contact_id: string | null;
+  company_id: string | null;
+  created_at: string;
+};
+
+export type MarketingCampaignItem = {
+  id: string;
+  name: string;
+  campaign_type: string;
+  channel: string;
+  segment: string;
+  subject: string;
+  body_template: string;
+  status: string;
+  consent_confirmed: boolean;
+  sent_count: number;
+  reply_count: number;
+  created_at: string;
+};
+
+export type TeamMemberItem = {
+  id: string;
+  name: string;
+  email: string;
+  rbac_role: "owner" | "admin" | "manager" | "agent" | "viewer";
+  created_at: string;
+};
+
+export type NotificationItem = {
+  id: string;
+  category: string;
+  title: string;
+  body: string;
+  is_read: boolean;
+  link: string;
+  created_at: string;
+};

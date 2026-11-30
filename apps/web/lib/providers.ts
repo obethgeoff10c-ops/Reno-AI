@@ -54,6 +54,69 @@ export const PROVIDERS = [
       { id: "x-ai/grok-4.5", label: "Grok 4.5", group: "capable" },
     ] as const satisfies readonly ModelOption[],
   },
+  {
+    id: "openai",
+    label: "OpenAI",
+    keyPlaceholder: "sk-proj-...",
+    keyUrl: "https://platform.openai.com/api-keys",
+    models: [
+      { id: "gpt-4.1-mini", label: "GPT-4.1 mini", group: "fast", recommended: true },
+      { id: "gpt-4.1-nano", label: "GPT-4.1 nano", group: "fast" },
+      { id: "gpt-4.1", label: "GPT-4.1", group: "capable" },
+      { id: "o4-mini", label: "o4-mini", group: "balanced" },
+    ] as const satisfies readonly ModelOption[],
+  },
+  {
+    id: "anthropic",
+    label: "Anthropic",
+    keyPlaceholder: "sk-ant-...",
+    keyUrl: "https://console.anthropic.com/settings/keys",
+    models: [
+      { id: "claude-sonnet-4-20250514", label: "Claude Sonnet 4", group: "balanced", recommended: true },
+      { id: "claude-3-5-haiku-20241022", label: "Claude 3.5 Haiku", group: "fast" },
+      { id: "claude-opus-4-20250514", label: "Claude Opus 4", group: "capable" },
+    ] as const satisfies readonly ModelOption[],
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    keyPlaceholder: "AIza...",
+    keyUrl: "https://aistudio.google.com/apikey",
+    models: [
+      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", group: "fast", recommended: true },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", group: "capable" },
+    ] as const satisfies readonly ModelOption[],
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    keyPlaceholder: "sk-...",
+    keyUrl: "https://platform.deepseek.com/api_keys",
+    models: [
+      { id: "deepseek-chat", label: "DeepSeek Chat", group: "fast", recommended: true },
+      { id: "deepseek-reasoner", label: "DeepSeek Reasoner", group: "capable" },
+    ] as const satisfies readonly ModelOption[],
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    keyPlaceholder: "gsk_...",
+    keyUrl: "https://console.groq.com/keys",
+    models: [
+      { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B", group: "fast", recommended: true },
+      { id: "llama-3.1-8b-instant", label: "Llama 3.1 8B Instant", group: "fast" },
+    ] as const satisfies readonly ModelOption[],
+  },
+  {
+    id: "mistral",
+    label: "Mistral",
+    keyPlaceholder: "...",
+    keyUrl: "https://console.mistral.ai/api-keys",
+    models: [
+      { id: "mistral-small-latest", label: "Mistral Small", group: "fast", recommended: true },
+      { id: "mistral-large-latest", label: "Mistral Large", group: "capable" },
+    ] as const satisfies readonly ModelOption[],
+  },
 ] as const;
 
 export type ProviderId = (typeof PROVIDERS)[number]["id"];

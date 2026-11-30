@@ -30,6 +30,12 @@ CredentialSource = Literal["agency", "deployment", "none"]
 
 PROVIDERS: dict[str, dict[str, str]] = {
     "openrouter": {"label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1"},
+    "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1"},
+    "anthropic": {"label": "Anthropic", "base_url": "https://api.anthropic.com/v1"},
+    "gemini": {"label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"},
+    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com/v1"},
+    "groq": {"label": "Groq", "base_url": "https://api.groq.com/openai/v1"},
+    "mistral": {"label": "Mistral", "base_url": "https://api.mistral.ai/v1"},
 }
 SUPPORTED = tuple(PROVIDERS)
 DEFAULT_PROVIDER = "openrouter"

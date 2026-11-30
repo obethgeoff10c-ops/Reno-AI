@@ -252,7 +252,7 @@ class AgentBase(BaseModel):
     brief_dos: str = ""
     brief_donts: str = ""
     model: str = ""
-    provider: str = Field(default="openrouter", pattern=r"^(openrouter)$")
+    provider: str = Field(default="openrouter", pattern=r"^(openrouter|openai|anthropic|gemini|deepseek|groq|mistral)$")
     prompt_language: str = Field(default="es", pattern=r"^(en|es)$")
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_tokens: int = Field(default=2048, ge=1, le=32000)
@@ -266,6 +266,17 @@ class AgentBase(BaseModel):
     audio_model: str = Field(default=DEFAULT_AUDIO_MODEL, max_length=180)
     embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, max_length=180, pattern=MODEL_SLUG_PATTERN)
     is_active: bool = True
+    status: Literal["draft", "testing", "published", "paused", "archived"] = "published"
+    role: str = Field(default="", max_length=60)
+    description: str = ""
+    tags: list[str] = []
+    workflow_graph: dict = {}
+    fallback_provider: str = Field(default="", max_length=50)
+    fallback_model: str = Field(default="", max_length=180)
+    memory_enabled: bool = False
+    memory_retention_days: int = Field(default=90, ge=0, le=3650)
+    approval_required_tools: list[str] = []
+    handoff_agent_ids: list[str] = []
     # On duty only inside these slots when enabled (see services.availability).
     schedule_enabled: bool = False
     schedule_slots: list[ScheduleSlot] = []
@@ -299,7 +310,7 @@ class AgentUpdate(BaseModel):
     brief_dos: str | None = None
     brief_donts: str | None = None
     model: str | None = None
-    provider: str | None = Field(default=None, pattern=r"^(openrouter)$")
+    provider: str | None = Field(default=None, pattern=r"^(openrouter|openai|anthropic|gemini|deepseek|groq|mistral)$")
     prompt_language: str | None = Field(default=None, pattern=r"^(en|es)$")
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1, le=32000)
@@ -313,6 +324,18 @@ class AgentUpdate(BaseModel):
     audio_model: str | None = Field(default=None, max_length=180)
     embedding_model: str | None = Field(default=None, max_length=180, pattern=MODEL_SLUG_PATTERN)
     is_active: bool | None = None
+    status: Literal["draft", "testing", "published", "paused", "archived"] | None = None
+    role: str | None = Field(default=None, max_length=60)
+    description: str | None = None
+    tags: list[str] | None = None
+    workflow_graph: dict | None = None
+    fallback_provider: str | None = Field(default=None, max_length=50)
+    fallback_model: str | None = Field(default=None, max_length=180)
+    memory_enabled: bool | None = None
+    memory_retention_days: int | None = Field(default=None, ge=0, le=3650)
+    approval_required_tools: list[str] | None = None
+    handoff_agent_ids: list[str] | None = None
+    change_note: str | None = Field(default=None, max_length=500)
     schedule_enabled: bool | None = None
     schedule_slots: list[ScheduleSlot] | None = None
     voice_id: str | None = Field(default=None, max_length=80)
@@ -349,6 +372,18 @@ class AgentOut(ORMModel):
     audio_model: str
     embedding_model: str
     is_active: bool
+    status: str = "published"
+    role: str = ""
+    description: str = ""
+    avatar_mime: str | None = None
+    tags: list[str] = []
+    workflow_graph: dict = {}
+    fallback_provider: str = ""
+    fallback_model: str = ""
+    memory_enabled: bool = False
+    memory_retention_days: int = 90
+    approval_required_tools: list[str] = []
+    handoff_agent_ids: list[str] = []
     schedule_enabled: bool
     schedule_slots: list[ScheduleSlot]
     kind: str
@@ -396,7 +431,10 @@ class ModelCatalogOut(BaseModel):
 
 class DocumentOut(ORMModel):
     id: uuid.UUID
+    collection_id: uuid.UUID | None = None
     filename: str
+    source_url: str | None = None
+    doc_type: str = "upload"
     status: str
     error_message: str | None
     created_at: datetime

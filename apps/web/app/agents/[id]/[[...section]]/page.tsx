@@ -3,7 +3,9 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, AudioLines, Bot, CheckCircle2, CircleAlert, Cpu, FileText, ImageIcon, Mic, LoaderCircle, MessageSquareText, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Save, Settings2, Trash2, UploadCloud, X, XCircle } from "lucide-react";
+import { ArrowLeft, AudioLines, Bot, BrainCircuit, CheckCircle2, CircleAlert, Cpu, FileText, Globe, History, ImageIcon, Mic, LoaderCircle, MessageSquareText, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Save, Settings2, ShieldCheck, Trash2, UploadCloud, Webhook, Workflow, X, XCircle } from "lucide-react";
+import { WorkflowEditor } from "@/components/workflow-editor";
+import { AutonomousPanel, MemoryPanel, ModelComparePanel, VersionsPanel, WebhooksPanel } from "@/components/agent-studio-panels";
 import { SectionTabs } from "@/components/section-tabs";
 import { api, apiUrl, messageFrom } from "@/lib/api";
 import { currentSections, showSections } from "@/lib/section-path";
@@ -26,12 +28,12 @@ import { VoiceTransfer } from "@/components/voice-transfer";
 import type { SectionHandle } from "@/lib/unsaved";
 import { AgentScheduleEditor, onDutyNow } from "@/components/agent-schedule";
 import { Combobox } from "@/components/combobox";
-import { DEFAULT_PROVIDER, DEFAULT_AUDIO_MODEL, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, modelsFor, modelOptionsFor, estimateTokens, modelContextWindow, AUDIO_MODELS, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
+import { DEFAULT_PROVIDER, DEFAULT_AUDIO_MODEL, DEFAULT_EMBEDDING_MODEL, DEFAULT_IMAGE_MODEL, PROVIDERS, modelsFor, modelOptionsFor, estimateTokens, modelContextWindow, AUDIO_MODELS, EMBEDDING_MODELS, IMAGE_MODELS } from "@/lib/providers";
 import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
-import type { Agent, AgentTool, KnowledgeDocument, MediaAsset, QAPair, EmbeddingModelInfo, ScheduleSlot } from "@/types";
+import type { Agent, AgentStatus, AgentTool, KnowledgeCollection, KnowledgeDocument, MediaAsset, QAPair, EmbeddingModelInfo, ScheduleSlot, WorkflowGraph } from "@/types";
 
-type Tab = "basics" | "voice" | "knowledge" | "tools" | "playground";
-const TABS: Tab[] = ["basics", "voice", "knowledge", "tools", "playground"];
+type Tab = "basics" | "workflow" | "voice" | "knowledge" | "memory" | "tools" | "autonomous" | "playground" | "versions" | "webhooks";
+const TABS: Tab[] = ["basics", "workflow", "voice", "knowledge", "memory", "tools", "autonomous", "playground", "versions", "webhooks"];
 
 export default function AgentDetailPage() {
   const { t, lang } = useLanguage();
@@ -41,6 +43,16 @@ export default function AgentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [agent, setAgent] = useState<Agent | null>(null);
   const [name, setName] = useState("");
+  const [statusVal, setStatusVal] = useState<AgentStatus>("published");
+  const [roleVal, setRoleVal] = useState("");
+  const [descriptionVal, setDescriptionVal] = useState("");
+  const [tagsVal, setTagsVal] = useState("");
+  const [fallbackProvider, setFallbackProvider] = useState("");
+  const [fallbackModel, setFallbackModel] = useState("");
+  const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
+  const [selectedCollection, setSelectedCollection] = useState("");
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [crawlUrlInput, setCrawlUrlInput] = useState("");
   const [promptTokens, setPromptTokens] = useState<number | null>(null);
   const [provider, setProvider] = useState<string>(DEFAULT_PROVIDER);
   const [model, setModel] = useState("");
@@ -79,8 +91,8 @@ export default function AgentDetailPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
-    const [a, d, q, tl, m] = await Promise.all([api<Agent>(`/agents/${id}`), api<KnowledgeDocument[]>(`/agents/${id}/documents`), api<QAPair[]>(`/agents/${id}/qa`), api<AgentTool[]>(`/agents/${id}/tools`), api<MediaAsset[]>(`/agents/${id}/media`)]);
-    adopt(a); setDocuments(d); setQaPairs(q); setTools(tl); setMedia(m);
+    const [a, d, q, tl, m, cols] = await Promise.all([api<Agent>(`/agents/${id}`), api<KnowledgeDocument[]>(`/agents/${id}/documents`), api<QAPair[]>(`/agents/${id}/qa`), api<AgentTool[]>(`/agents/${id}/tools`), api<MediaAsset[]>(`/agents/${id}/media`), api<KnowledgeCollection[]>(`/agents/${id}/collections`).catch(() => [])]);
+    adopt(a); setDocuments(d); setQaPairs(q); setTools(tl); setMedia(m); setCollections(cols);
     // What the model receives on every message, measured on the real prompt.
     api<{ prompt: string }>(`/agents/${id}/prompt`).then((r) => setPromptTokens(estimateTokens(r.prompt))).catch(() => setPromptTokens(null));
   };
@@ -89,6 +101,12 @@ export default function AgentDetailPage() {
    * and the page does not go on reporting it as an unsaved change. */
   const adopt = (a: Agent) => {
     setAgent(a); setName(a.name);
+    setStatusVal(a.status || (a.is_active ? "published" : "paused"));
+    setRoleVal(a.role || "");
+    setDescriptionVal(a.description || "");
+    setTagsVal((a.tags || []).join(", "));
+    setFallbackProvider(a.fallback_provider || "");
+    setFallbackModel(a.fallback_model || "");
     setProvider(a.provider); setModel(a.model);
     setTemperature(a.temperature); setMaxTokens(a.max_tokens); setMemoryLimit(a.memory_limit); setPhoneHandoverMinutes(a.phone_handover_minutes); setReplyDelayMin(a.reply_delay_min_seconds); setReplyDelayMax(a.reply_delay_max_seconds);
     setImageEnabled(a.image_enabled); setImageModel(a.image_model || DEFAULT_IMAGE_MODEL);
@@ -179,7 +197,8 @@ export default function AgentDetailPage() {
   async function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);
     const form = new FormData(event.currentTarget);
-    const payload = { name, instructions: form.get("instructions"), personality: form.get("personality"), brief_summary: form.get("brief_summary"), brief_products: form.get("brief_products"), brief_audience: form.get("brief_audience"), brief_policies: form.get("brief_policies"), brief_dos: form.get("brief_dos"), brief_donts: form.get("brief_donts"), provider, model, prompt_language: lang, temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, image_enabled: imageEnabled, image_model: imageModel, audio_enabled: audioEnabled, audio_model: audioModel, schedule_enabled: schedule.enabled, schedule_slots: schedule.slots };
+    const parsedTags = tagsVal.split(",").map((s) => s.trim()).filter(Boolean);
+    const payload = { name, status: statusVal, role: roleVal, description: descriptionVal, tags: parsedTags, fallback_provider: fallbackProvider, fallback_model: fallbackModel, instructions: form.get("instructions"), personality: form.get("personality"), brief_summary: form.get("brief_summary"), brief_products: form.get("brief_products"), brief_audience: form.get("brief_audience"), brief_policies: form.get("brief_policies"), brief_dos: form.get("brief_dos"), brief_donts: form.get("brief_donts"), provider, model, prompt_language: lang, temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, image_enabled: imageEnabled, image_model: imageModel, audio_enabled: audioEnabled, audio_model: audioModel, schedule_enabled: schedule.enabled, schedule_slots: schedule.slots };
     let saved = true;
     try {
       adopt(await api<Agent>(`/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }));
@@ -225,8 +244,60 @@ export default function AgentDetailPage() {
     if (!file) return;
     setBusy(true);
     const data = new FormData(); data.append("file", file);
+    if (selectedCollection) data.append("collection_id", selectedCollection);
     try { const doc = await api<KnowledgeDocument>(`/agents/${id}/documents`, { method: "POST", body: data }); setDocuments((items) => [doc, ...items]); toast.success(doc.status === "processed" ? t("agents.detail.pdfProcessed") : t("agents.detail.pdfSavedNotProcessed")); }
     catch (err) { toast.error(messageFrom(err)); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+  }
+
+  async function handleCrawlUrl(e: FormEvent) {
+    e.preventDefault();
+    if (!crawlUrlInput.trim()) return;
+    setBusy(true);
+    try {
+      const doc = await api<KnowledgeDocument>(`/agents/${id}/documents/crawl`, {
+        method: "POST",
+        body: JSON.stringify({ url: crawlUrlInput.trim(), collection_id: selectedCollection || null }),
+      });
+      setDocuments((items) => [doc, ...items]);
+      setCrawlUrlInput("");
+      toast.success("URL crawled & indexed");
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateCollection(e: FormEvent) {
+    e.preventDefault();
+    if (!newCollectionName.trim()) return;
+    try {
+      const col = await api<KnowledgeCollection>(`/agents/${id}/collections`, {
+        method: "POST",
+        body: JSON.stringify({ name: newCollectionName.trim() }),
+      });
+      setCollections((prev) => [col, ...prev]);
+      setSelectedCollection(col.id);
+      setNewCollectionName("");
+    } catch (err) {
+      toast.error(messageFrom(err));
+    }
+  }
+
+  async function saveWorkflow(graph: WorkflowGraph) {
+    setBusy(true);
+    try {
+      const updated = await api<Agent>(`/agents/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ workflow_graph: graph, change_note: "Updated visual workflow" }),
+      });
+      adopt(updated);
+      toast.success("Workflow saved");
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function removeDocument(doc: KnowledgeDocument) {
@@ -308,15 +379,50 @@ export default function AgentDetailPage() {
     {confirmingDeactivate && <ConfirmModal title={t("agents.detail.deactivateTitle")} message={t("agents.detail.deactivateCopy")} confirmLabel={t("agents.detail.unpublish")} cancelLabel={t("common.cancel")} confirmIcon={<PowerOff size={15} />} onConfirm={togglePublish} onClose={() => setConfirmingDeactivate(false)} />}
     <SectionTabs<Tab> value={tab} onChange={changeTab} tabs={[
       { id: "basics", label: t("agents.detail.tabBasics"), icon: Settings2 },
+      { id: "workflow", label: t("platform.builder.workflowTab"), icon: Workflow },
       ...(agent.kind === "voice" ? [{ id: "voice" as const, label: t("phone.agent.tab"), icon: Mic }] : []),
       { id: "knowledge", label: t("agents.detail.tabKnowledge"), icon: FileText, badge: documents.length },
+      { id: "memory", label: t("platform.builder.memoryTab"), icon: BrainCircuit },
       { id: "tools", label: t("tools.tab"), icon: Plug, badge: tools.length },
+      { id: "autonomous", label: t("platform.builder.autonomousTab"), icon: ShieldCheck },
       // A call cannot be tried by typing: a voice agent has no playground.
       ...(agent.kind === "voice" ? [] : [{ id: "playground" as const, label: t("agents.detail.tabPlayground"), icon: MessageSquareText }]),
+      { id: "versions", label: t("platform.builder.versionsTab"), icon: History },
+      { id: "webhooks", label: t("platform.builder.webhooksTab"), icon: Webhook },
     ]} />
 
     {tab === "basics" && <form className="settings-form" onSubmit={saveConfig} onInput={() => setTouched(true)}>
-      <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.generalHeading")} <AiHint text={t("aiContext.agentName")} /></h3><p>{t("agents.detail.generalCopy")}</p></div><div className="settings-fields"><div className="form-grid"><label>{t("agents.detail.nameLabel")}<input value={name} required onChange={(e) => setName(e.target.value)} /></label><label>{t("agents.detail.clientLabel")}<input value={agent.client.name} readOnly /></label></div><p className="greeting-preview">{agent.kind === "voice" ? agent.greeting || t("phone.agent.greetingPreviewEmpty") : t("agents.detail.greetingPreview", { name: name.trim() || agent.name, client: agent.client.name })}</p></div></section>
+      <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.generalHeading")} <AiHint text={t("aiContext.agentName")} /></h3><p>{t("agents.detail.generalCopy")}</p></div><div className="settings-fields"><div className="form-grid"><label>{t("agents.detail.nameLabel")}<input value={name} required onChange={(e) => setName(e.target.value)} /></label><label>{t("agents.detail.clientLabel")}<input value={agent.client.name} readOnly /></label></div>
+        <div className="form-grid" style={{ marginTop: 10 }}>
+          <label>{t("platform.builder.roleLabel")}
+            <select value={roleVal} onChange={(e) => setRoleVal(e.target.value)}>
+              <option value="">General</option>
+              <option value="sales">Sales</option>
+              <option value="marketing">Marketing</option>
+              <option value="support">Customer Support</option>
+              <option value="hr">HR</option>
+              <option value="finance">Finance</option>
+              <option value="education">Education</option>
+              <option value="research">Research</option>
+              <option value="assistant">Personal Assistant</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label>{t("platform.builder.statusLabel")}
+            <select value={statusVal} onChange={(e) => setStatusVal(e.target.value as AgentStatus)}>
+              <option value="draft">Draft</option>
+              <option value="testing">Testing</option>
+              <option value="published">Published</option>
+              <option value="paused">Paused</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+        </div>
+        <div className="form-grid" style={{ marginTop: 10 }}>
+          <label>{t("platform.builder.descriptionLabel")}<input value={descriptionVal} onChange={(e) => setDescriptionVal(e.target.value)} placeholder="Short summary of this agent's purpose" /></label>
+          <label>{t("platform.builder.tagsLabel")}<input value={tagsVal} onChange={(e) => setTagsVal(e.target.value)} placeholder="support, tier-1, vip" /></label>
+        </div>
+        <p className="greeting-preview">{agent.kind === "voice" ? agent.greeting || t("phone.agent.greetingPreviewEmpty") : t("agents.detail.greetingPreview", { name: name.trim() || agent.name, client: agent.client.name })}</p></div></section>
       <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.briefBusinessHeading")} <AiHint text={t("aiContext.agentBusiness")} /></h3><p>{t("agents.detail.briefBusinessCopy")}</p></div><div className="settings-fields">
         <label>{t("agents.detail.briefSummaryLabel")}<textarea name="brief_summary" rows={2} defaultValue={agent.brief_summary} placeholder={t("agents.detail.briefSummaryPlaceholder")} /></label>
         <div className="form-grid">
@@ -339,7 +445,23 @@ export default function AgentDetailPage() {
       {agent.kind !== "voice" && <FollowUpEditor agentId={agent.id} ref={followUpRef} onDirty={(dirty) => markSection("followUps", dirty)} />}
       {agent.kind !== "voice" && <AgentScheduleEditor enabled={schedule.enabled} slots={schedule.slots} timezone={agent.client.timezone} locale={lang} onChange={setSchedule} />}
       <section className="settings-section"><div className="settings-copy"><h3>{t("agents.detail.aiModelHeading")}</h3><p>{t("agents.detail.aiModelCopy")}</p></div><div className="settings-fields">
+        {agent.kind !== "voice" && <label style={{ marginBottom: 10 }}>AI Provider
+          <select value={provider} onChange={(e) => { setProvider(e.target.value); const first = modelsFor(e.target.value)[0]; if (first) setModel(first); }}>
+            {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>}
         {agent.kind === "voice" ? <label>{t("agents.detail.modelLabel")}<VoiceModelPicker value={model} onChange={setModel} /></label> : <label>{t("agents.detail.modelLabel")}{(() => { const allowed = narrowModels(modelsFor(provider), available?.chat?.[provider]); const known = modelOptionsFor(provider).filter((item) => allowed.includes(item.id)); const ordered = [...known.filter((item) => item.recommended), ...known.filter((item) => !item.recommended)].map((item) => item.id); const options = [...ordered, ...allowed.filter((id) => !ordered.includes(id))]; const labels = Object.fromEntries(known.map((item) => [item.id, item.label])); const tierOf = (g: string) => g === "fast" ? t("agents.wizard.modelGroupFast") : g === "balanced" ? t("agents.wizard.modelGroupBalanced") : t("agents.wizard.modelGroupCapable"); const tags = Object.fromEntries(known.map((item) => [item.id, item.recommended ? t("agents.wizard.modelBadgeRecommended") : tierOf(item.group)])); return <Combobox value={model} onChange={setModel} options={options} labels={labels} tags={tags} placeholder={t("agents.detail.modelPlaceholder")} allowCustom />; })()}</label>}
+        {agent.kind !== "voice" && <div className="form-grid" style={{ marginTop: 10 }}>
+          <label>{t("platform.builder.fallbackTitle")} Provider
+            <select value={fallbackProvider} onChange={(e) => setFallbackProvider(e.target.value)}>
+              <option value="">None</option>
+              {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+          <label>{t("platform.builder.fallbackTitle")} Model
+            <input value={fallbackModel} onChange={(e) => setFallbackModel(e.target.value)} placeholder="e.g. gpt-4.1-mini" />
+          </label>
+        </div>}
         {agent.kind === "voice" && <span className="field-help">{t("phone.agent.modelHint")}</span>}
         <div className="context-bar"><div style={{ width: `${contextPct}%` }} /><small><Cpu size={14} strokeWidth={1.5} /> {t("agents.detail.promptTokens", { count: (promptTokens ?? 0).toLocaleString(lang) })} · {t("agents.detail.contextUsage", { count: (promptTokens ?? 0).toLocaleString(lang), total: contextWindow.toLocaleString(lang) })}</small></div>
         {agent.kind !== "voice" && <><Alert type="info">{t("agents.detail.providerKeysPrefix")}<Link href="/settings">{t("agents.detail.settingsLink")}</Link>.</Alert>
@@ -367,8 +489,23 @@ export default function AgentDetailPage() {
 
 
     {tab === "knowledge" && <div className="knowledge-stack">
-      <section className="panel documents-panel"><div className="panel-head"><div><h3>{t("agents.detail.pdfHeading")}</h3><p>{t("agents.detail.pdfCopy")}</p></div></div>
-        <button className="dropzone" onClick={() => fileRef.current?.click()} disabled={busy}><span><UploadCloud size={24} /></span><strong>{busy ? t("agents.detail.processing") : t("agents.detail.uploadPdf")}</strong><small>{t("agents.detail.uploadHint")}</small></button><input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => upload(e.target.files?.[0])} />
+      <section className="panel documents-panel">
+        <div className="panel-head"><div><h3>{t("agents.detail.pdfHeading")}</h3><p>Upload PDF, DOCX, TXT, CSV, MD, or JSON files, organize into collections, or crawl any public website URL.</p></div></div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <select className="input" style={{ width: 220 }} value={selectedCollection} onChange={(e) => setSelectedCollection(e.target.value)}>
+            <option value="">All / Unassigned Collection</option>
+            {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <form onSubmit={handleCreateCollection} style={{ display: "flex", gap: 6 }}>
+            <input className="input" style={{ width: 170 }} value={newCollectionName} onChange={(e) => setNewCollectionName(e.target.value)} placeholder="New collection name" />
+            <button type="submit" className="button secondary"><Plus size={14} /> {t("platform.builder.addCollection")}</button>
+          </form>
+        </div>
+        <button className="dropzone" onClick={() => fileRef.current?.click()} disabled={busy}><span><UploadCloud size={24} /></span><strong>{busy ? t("agents.detail.processing") : "Upload PDF, DOCX, TXT, CSV, MD, or JSON"}</strong><small>{t("agents.detail.uploadHint")}</small></button><input ref={fileRef} type="file" accept=".pdf,.docx,.txt,.csv,.md,.json,application/pdf,text/plain,text/csv" hidden onChange={(e) => upload(e.target.files?.[0])} />
+        <form onSubmit={handleCrawlUrl} style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <input className="input" style={{ flex: 1 }} type="url" value={crawlUrlInput} onChange={(e) => setCrawlUrlInput(e.target.value)} placeholder="https://docs.example.com/pricing" />
+          <button type="submit" className="button secondary" disabled={busy}><Globe size={15} /> {t("platform.builder.crawlUrl")}</button>
+        </form>
         <div className="documents-list">{documents.map((doc) => <div className="document-row" key={doc.id}><span className={`document-icon ${doc.status}`}><FileText size={19} /></span><div><strong>{doc.filename}</strong><small>{doc.status === "processed" ? `${t("agents.detail.charsExtracted", { count: doc.character_count.toLocaleString(lang === "es" ? "es" : "en") })} · ${smallBase ? t("agents.detail.sentInFull") : doc.chunk_count && doc.indexed_model === agent.embedding_model ? t("agents.detail.indexedChunks", { count: doc.chunk_count }) : t("agents.detail.notIndexed")}` : doc.error_message}</small></div><span className={`document-status ${doc.status}`}>{doc.status === "processed" ? <><CheckCircle2 size={14} /> {t("agents.detail.processed")}</> : <><XCircle size={14} /> {t("agents.detail.error")}</>}</span>{doc.status === "processed" && !smallBase && <button className="icon-button" onClick={() => reindexOne(doc)} disabled={indexing || busy} title={t("agents.detail.reindex")}><RefreshCw size={15} /></button>}<button className="icon-button danger-icon" onClick={() => setDocToDelete(doc)} title={t("agents.detail.delete")}><Trash2 size={16} /></button></div>)}{!documents.length && <div className="inline-empty slim"><FileText size={22} /><div><strong>{t("agents.detail.noDocumentsTitle")}</strong><span>{t("agents.detail.noDocumentsHint")}</span></div></div>}</div>
       </section>
     {agent.kind !== "voice" && <section className="panel documents-panel"><div className="panel-head"><div><h3>{t("agents.detail.mediaHeading")}</h3><p>{t("agents.detail.mediaCopy")}</p></div></div>
@@ -406,7 +543,13 @@ export default function AgentDetailPage() {
     {tab === "tools" && <AgentToolsTab agentId={id} tools={customTools} onToolsChange={(next) => setTools([...next, ...managedTools])} />}
     {tab === "tools" && ManagedSection && <ManagedSection agentId={id} onToolsChange={() => api<AgentTool[]>(`/agents/${id}/tools`).then(setTools).catch(() => {})} />}
 
+    {tab === "workflow" && <WorkflowEditor initialGraph={agent.workflow_graph} onSave={saveWorkflow} saving={busy} />}
+    {tab === "memory" && <MemoryPanel agent={agent} onUpdated={load} />}
+    {tab === "autonomous" && <AutonomousPanel agent={agent} tools={customTools} onUpdated={load} />}
+    {tab === "versions" && <VersionsPanel agentId={id} onRolledBack={load} />}
+    {tab === "webhooks" && <WebhooksPanel agentId={id} />}
+
     {tab === "voice" && agent.kind === "voice" && <AgentVoiceTab agent={agent} onSaved={setAgent} />}
-    {tab === "playground" && agent.kind !== "voice" && <ChatPlayground lockedAgentId={agent.id} />}
+    {tab === "playground" && agent.kind !== "voice" && <><ChatPlayground lockedAgentId={agent.id} /><ModelComparePanel agent={agent} /></>}
   </div>;
 }
