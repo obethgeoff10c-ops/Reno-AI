@@ -66,7 +66,7 @@ def reliability_ctx():
         agency_id=agency_a.id,
         client_id=client_a.id,
         name="Reliability Agent",
-        guardrails={
+        guardrails_config={
             "pii_redaction": True,
             "prompt_injection_defense": True,
             "blocked_topics": [],
@@ -77,7 +77,7 @@ def reliability_ctx():
         agency_id=agency_a.id,
         client_id=client_a.id,
         name="Unprotected Agent",
-        guardrails={},
+        guardrails_config={},
     )
     db.add_all([agent_a, agent_unprotected])
     db.commit()
