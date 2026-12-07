@@ -27,13 +27,9 @@ from ..services import phone_calls
 from ..services.ai import chat_completion
 from ..services.capture import CAPTURE_CHANNELS, field_definitions
 from ..services.follow_ups import FOLLOW_UP_CHANNELS, MAX_MINUTES, MIN_MINUTES, check_schedule, exposed_tool_names, usable_tools
-<<<<<<< HEAD
-from ..services.knowledge import build_system_prompt, embed_document_chunks, reindex_agent, reindex_document
+from ..services.knowledge import build_system_prompt, embed_document_chunks, fetch_url_text, reindex_agent, reindex_document
 from ..services.knowledge_extract import SUPPORTED_EXTENSIONS, crawl_url, extract_text_from_upload
 from ..services.providers import resolve_provider_credentials
-=======
-from ..services.knowledge import build_system_prompt, embed_document_chunks, fetch_url_text, reindex_agent, reindex_document
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
 from ..services.attachments import content_disposition, is_inline_safe
 from ..services.media_library import (
     MAX_DESCRIPTION_CHARS, MAX_FILE_UPLOAD_BYTES, MAX_MEDIA_ASSETS, MAX_NAME_CHARS, MediaValidationError, guess_mime, normalize_upload,
@@ -216,7 +212,7 @@ def _record_version(db: Session, agent: Agent, user_id: uuid.UUID | None, note: 
             version_number=latest + 1,
             snapshot=_agent_snapshot(agent),
             change_note=note,
-            created_by=user_id,
+            created_by=str(user_id) if user_id else "",
         )
     )
 
@@ -361,7 +357,6 @@ async def upload_document(
 ):
     agent = _agent(db, user, agent_id)
     original_name = file.filename or "document.pdf"
-<<<<<<< HEAD
     lower_name = original_name.lower()
     if not lower_name.endswith(SUPPORTED_EXTENSIONS):
         raise HTTPException(
@@ -377,24 +372,17 @@ async def upload_document(
         )
         if not col:
             raise HTTPException(status_code=404, detail="Collection not found")
-=======
-    ext = Path(original_name).suffix.lower()
-    is_pdf = file.content_type == "application/pdf" or ext == ".pdf"
-    is_text = ext in TEXT_EXTENSIONS or (file.content_type or "").startswith("text/") or file.content_type == "application/json"
-    if not is_pdf and not is_text:
-        raise HTTPException(status_code=400, detail="Only PDF, TXT, Markdown, CSV, or JSON files are allowed")
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     data = await file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(status_code=413, detail="The file exceeds the 20 MB limit")
 
-<<<<<<< HEAD
     safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.txt"
     document = KnowledgeDocument(
         agent_id=agent.id,
         collection_id=collection_id,
         filename=safe_name,
         doc_type="upload",
+        source_type="file",
         file_data=data,
         status="processed",
     )
@@ -406,25 +394,6 @@ async def upload_document(
     except Exception:
         document.status = "error"
         document.error_message = "The document could not be processed. Check that the file is not damaged or protected."
-=======
-    safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.pdf"
-    document = KnowledgeDocument(agent_id=agent.id, filename=safe_name, source_type="file", file_data=data, status="processed")
-    if is_pdf:
-        try:
-            reader = PdfReader(BytesIO(data))
-            document.extracted_text = "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
-            if not document.extracted_text:
-                document.status = "error"
-                document.error_message = "No extractable text was found in the PDF. It may be a scanned document."
-        except Exception:
-            document.status = "error"
-            document.error_message = "The PDF could not be processed. Check that the file is not damaged or protected."
-    else:
-        document.extracted_text = _decode_text_bytes(data)
-        if not document.extracted_text:
-            document.status = "error"
-            document.error_message = "No readable text was found in the uploaded file."
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     db.add(document)
     db.commit()
     db.refresh(document)

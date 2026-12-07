@@ -1,17 +1,12 @@
-<<<<<<< HEAD
-"""Long-term agent memory management.
-
-Short-term memory is handled by the sliding window of conversation messages
-(``agent.memory_limit``). Long-term memory stores durable facts, conversation
-summaries, and user preferences in ``agent_memories``, isolated per
-(agency_id, agent_id, contact_identifier).
-"""
+"""Long-term agent memory management (per-contact, per-agent, and shared org memory)."""
 
 from datetime import datetime, timedelta, timezone
+import uuid
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ..models import Agent, AgentMemory
+from ..models import Agent, AgentMemory, now_utc
 
 
 def retrieve_memories(
@@ -30,39 +25,11 @@ def retrieve_memories(
         .where(
             AgentMemory.agent_id == agent.id,
             AgentMemory.agency_id == agent.agency_id,
-=======
-"""Long-term per-contact, per-agent, and shared org memory with TTL retention."""
-
-from datetime import timedelta
-import uuid
-
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
-
-from ..models import Agent, AgentMemory, now_utc
-
-
-def recall_memories(
-    db: Session,
-    agent: Agent,
-    contact_id: uuid.UUID | None = None,
-    *,
-    limit: int = 25,
-) -> list[AgentMemory]:
-    """Return active (non-expired) memories scoped to this agent, client org, and optional contact."""
-    now = now_utc()
-    stmt = (
-        select(AgentMemory)
-        .where(
-            AgentMemory.client_id == agent.client_id,
-            or_(AgentMemory.agent_id == agent.id, AgentMemory.agent_id.is_(None)),
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
             or_(AgentMemory.expires_at.is_(None), AgentMemory.expires_at > now),
         )
         .order_by(AgentMemory.updated_at.desc())
         .limit(limit)
     )
-<<<<<<< HEAD
     if contact_identifier:
         stmt = stmt.where(
             or_(
@@ -113,7 +80,27 @@ def save_memory(
     db.add(row)
     db.flush()
     return row
-=======
+
+
+def recall_memories(
+    db: Session,
+    agent: Agent,
+    contact_id: uuid.UUID | None = None,
+    *,
+    limit: int = 25,
+) -> list[AgentMemory]:
+    """Return active (non-expired) memories scoped to this agent, client org, and optional contact."""
+    now = now_utc()
+    stmt = (
+        select(AgentMemory)
+        .where(
+            AgentMemory.client_id == agent.client_id,
+            or_(AgentMemory.agent_id == agent.id, AgentMemory.agent_id.is_(None)),
+            or_(AgentMemory.expires_at.is_(None), AgentMemory.expires_at > now),
+        )
+        .order_by(AgentMemory.updated_at.desc())
+        .limit(limit)
+    )
     if contact_id is not None:
         stmt = stmt.where(or_(AgentMemory.contact_id == contact_id, AgentMemory.contact_id.is_(None)))
     else:
@@ -167,4 +154,3 @@ def upsert_memory(
     )
     db.add(entry)
     return entry
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

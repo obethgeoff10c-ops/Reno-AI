@@ -850,20 +850,16 @@ class Contact(Base):
     # WhatsApp's own block list, as [{"channel_id", "user"}], so it can be
     # lifted from the same numbers. Null while the block is only internal.
     whatsapp_blocks: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-<<<<<<< HEAD
     lead_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     lifecycle_stage: Mapped[str] = mapped_column(String(40), default="lead", server_default="lead")
     segment: Mapped[str] = mapped_column(String(80), default="", server_default="")
     company_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("crm_companies.id", ondelete="SET NULL"), nullable=True
     )
-=======
     consent_status: Mapped[str] = mapped_column(String(20), default="unknown", server_default="unknown")
     consent_source: Mapped[str] = mapped_column(String(80), default="", server_default="")
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     pipeline_stage: Mapped[str] = mapped_column(String(30), default="new", server_default="new")
-    lead_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
@@ -1486,49 +1482,19 @@ class SocialHistoryImport(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
-<<<<<<< HEAD
 class AgentVersion(Base):
-    """Immutable snapshot of an agent's configuration for version history and rollback."""
+    """Immutable snapshot of an agent's configuration for version history, environments, and rollback."""
 
-=======
-# ── Phase 2: Governance, Versioning, Evals, Audit ─────────────────────────────
-
-
-class AgentVersion(Base):
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     __tablename__ = "agent_versions"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
-<<<<<<< HEAD
-    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    version_number: Mapped[int] = mapped_column(Integer)
-    snapshot: Mapped[dict] = mapped_column(JSON)
-    change_note: Mapped[str] = mapped_column(Text, default="", server_default="")
-    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
-
-
-class AgentMemory(Base):
-    """Long-term memory facts, summaries, and preferences scoped per (agent, contact)."""
-
-    __tablename__ = "agent_memories"
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
-    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
-    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
-    )
-    contact_identifier: Mapped[str] = mapped_column(String(255), default="", server_default="")
-    kind: Mapped[str] = mapped_column(String(20), default="fact", server_default="fact")
-    content: Mapped[str] = mapped_column(Text)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-=======
+    agency_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), nullable=True, index=True)
     version_number: Mapped[int] = mapped_column(Integer)
     environment: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
     label: Mapped[str] = mapped_column(String(120), default="", server_default="")
     snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    change_note: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
@@ -1571,26 +1537,29 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
-# ── Phase 3: Memory, Delegation, Workflows ────────────────────────────────────
-
-
 class AgentMemory(Base):
+    """Long-term memory facts, summaries, preferences, and key/value org memory."""
+
     __tablename__ = "agent_memories"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
     agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), nullable=True, index=True)
     contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="CASCADE"), nullable=True, index=True)
-    key: Mapped[str] = mapped_column(String(120))
-    value: Mapped[str] = mapped_column(Text)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    contact_identifier: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    kind: Mapped[str] = mapped_column(String(20), default="fact", server_default="fact")
+    content: Mapped[str] = mapped_column(Text, default="", server_default="")
+    key: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    value: Mapped[str] = mapped_column(Text, default="", server_default="")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
-<<<<<<< HEAD
 class KnowledgeCollection(Base):
     """Named collection grouping documents within an agent's knowledge base."""
 
@@ -1793,7 +1762,9 @@ class WorkflowVersion(Base):
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"))
     version: Mapped[int] = mapped_column(Integer)
     graph: Mapped[dict] = mapped_column(JSON)
-=======
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
 class AgentDelegate(Base):
     __tablename__ = "agent_delegates"
 
@@ -1817,7 +1788,6 @@ class Workflow(Base):
     trigger_config: Mapped[dict] = mapped_column(JSON, default=dict)
     steps: Mapped[list] = mapped_column(JSON, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
@@ -1825,12 +1795,12 @@ class WorkflowRun(Base):
     __tablename__ = "workflow_runs"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
-<<<<<<< HEAD
-    workflow_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("automation_workflows.id", ondelete="CASCADE"), index=True
-    )
-    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    status: Mapped[str] = mapped_column(String(30), default="running", server_default="running")
+    workflow_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    agency_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="running", server_default="running", index=True)
+    current_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    context: Mapped[dict] = mapped_column(JSON, default=dict)
+    step_logs: Mapped[list] = mapped_column(JSON, default=list)
     trigger_payload: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     logs: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -1853,18 +1823,10 @@ class BusinessIntegration(Base):
     account_label: Mapped[str] = mapped_column(String(180), default="", server_default="")
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-=======
-    workflow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), index=True)
-    status: Mapped[str] = mapped_column(String(30), default="running", server_default="running", index=True)
-    current_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    context: Mapped[dict] = mapped_column(JSON, default=dict)
-    step_logs: Mapped[list] = mapped_column(JSON, default=list)
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
-<<<<<<< HEAD
 class IntegrationSyncLog(Base):
     __tablename__ = "integration_sync_logs"
 
@@ -2217,7 +2179,8 @@ class ErrorLog(Base):
     message: Mapped[str] = mapped_column(Text)
     stack_trace: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
-=======
+
+
 # ── Phase 4: Feedback & Quotas ────────────────────────────────────────────────
 
 
@@ -2527,4 +2490,3 @@ class AutonomousTask(Base):
     activity_log: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

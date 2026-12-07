@@ -1,10 +1,9 @@
-<<<<<<< HEAD
-"""RBAC, activity audit logging, and notification center helpers."""
+"""RBAC, activity audit logging, agency-scoped audit log, and notification center helpers."""
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..models import ActivityLog, Notification, User
+from ..models import ActivityLog, AuditLog, Notification, User
 
 RBAC_HIERARCHY = {"viewer": 1, "agent": 2, "manager": 3, "admin": 4, "owner": 5}
 
@@ -58,12 +57,6 @@ def push_notification(
     db.add(row)
     db.flush()
     return row
-=======
-"""Agency-scoped audit log helper."""
-
-from sqlalchemy.orm import Session
-
-from ..models import AuditLog, User
 
 
 def record_audit(
@@ -86,4 +79,3 @@ def record_audit(
     )
     db.add(entry)
     return entry
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

@@ -441,13 +441,9 @@ class DocumentOut(ORMModel):
     id: uuid.UUID
     collection_id: uuid.UUID | None = None
     filename: str
-<<<<<<< HEAD
     source_url: str | None = None
     doc_type: str = "upload"
-=======
     source_type: str = "file"
-    source_url: str | None = None
->>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     status: str
     error_message: str | None
     created_at: datetime
