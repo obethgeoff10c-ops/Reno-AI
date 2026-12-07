@@ -1,8 +1,11 @@
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from html.parser import HTMLParser
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -65,7 +68,7 @@ def build_knowledge(
         sections = []
         for doc in valid_docs:
             sections.append(f"DOCUMENTO: {doc.filename}\n{doc.extracted_text}")
-            sources.append({"id": str(doc.id), "filename": doc.filename, "excerpt": doc.extracted_text[:220].strip()})
+            sources.append(_source_entry(doc, doc.extracted_text[:220].strip()))
         return KnowledgeResult(text="\n\n".join(sections), sources=sources)
 
     terms = _terms(query)
@@ -88,7 +91,7 @@ def build_knowledge(
         selected.append(f"DOCUMENTO: {doc.filename}\n{chunk}")
         used_chars += len(chunk)
         if str(doc.id) not in seen_docs:
-            sources.append({"id": str(doc.id), "filename": doc.filename, "excerpt": chunk[:220].strip()})
+            sources.append(_source_entry(doc, chunk[:220].strip()))
             seen_docs.add(str(doc.id))
         if used_chars >= MAX_SEARCH_CONTEXT_CHARS:
             break
@@ -203,7 +206,25 @@ async def _semantic_search(db: Session, agent: Agent, query: str) -> KnowledgeRe
     if not query_vector:
         return None
 
-    scored = sorted(((cosine_similarity(query_vector, chunk.embedding), chunk) for chunk in chunks), key=lambda item: item[0], reverse=True)
+    terms = _terms(query)
+    sem_scores = [max(0.0, cosine_similarity(query_vector, chunk.embedding)) for chunk in chunks]
+    kw_scores = [
+        sum(chunk.content.lower().count(term) for term in terms) if terms else 0
+        for chunk in chunks
+    ]
+    max_sem = max(sem_scores) if sem_scores else 0.0
+    max_kw = max(kw_scores) if kw_scores else 0
+
+    hybrid: list[tuple[float, KnowledgeChunk]] = []
+    for chunk, sem, kw in zip(chunks, sem_scores, kw_scores):
+        norm_sem = (sem / max_sem) if max_sem > 0 else 0.0
+        if terms and max_kw > 0:
+            score = 0.7 * norm_sem + 0.3 * (kw / max_kw)
+        else:
+            score = norm_sem
+        hybrid.append((score, chunk))
+
+    scored = sorted(hybrid, key=lambda item: item[0], reverse=True)
     best = scored[0][0]
     ranked = [chunk for score, chunk in scored[:MAX_SEMANTIC_CHUNKS] if best <= 0 or score >= best * MIN_RELATIVE_SIMILARITY]
     selected: list[str] = []
@@ -217,7 +238,7 @@ async def _semantic_search(db: Session, agent: Agent, query: str) -> KnowledgeRe
         selected.append(f"DOCUMENTO: {filename}\n{chunk.content}")
         used_chars += len(chunk.content)
         if str(chunk.document_id) not in seen_docs:
-            sources.append({"id": str(chunk.document_id), "filename": filename, "excerpt": chunk.content[:220].strip()})
+            sources.append(_source_entry(chunk.document, chunk.content[:220].strip()))
             seen_docs.add(str(chunk.document_id))
         if used_chars >= MAX_SEARCH_CONTEXT_CHARS:
             break
@@ -226,7 +247,92 @@ async def _semantic_search(db: Session, agent: Agent, query: str) -> KnowledgeRe
     return KnowledgeResult(text="\n\n".join(selected), sources=sources)
 
 
-# Section headings and fixed sentences of the system prompt, per language.
+def _source_entry(doc: KnowledgeDocument, excerpt: str) -> dict:
+    entry = {"id": str(doc.id), "filename": doc.filename, "excerpt": excerpt}
+    if doc.source_url:
+        entry["source_url"] = doc.source_url
+    return entry
+
+
+class _HtmlTextExtractor(HTMLParser):
+    """Extract readable text and page <title> from HTML, skipping scripts/styles."""
+
+    _SKIP_TAGS = frozenset({"script", "style", "noscript", "svg", "template"})
+    _BLOCK_TAGS = frozenset({"p", "div", "section", "article", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "br"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._skip_depth = 0
+        self._in_title = False
+        self.title_parts: list[str] = []
+        self.text_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lower = tag.lower()
+        if lower in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif lower == "title":
+            self._in_title = True
+        elif lower in self._BLOCK_TAGS and self._skip_depth == 0:
+            self.text_parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        lower = tag.lower()
+        if lower in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif lower == "title":
+            self._in_title = False
+        elif lower in self._BLOCK_TAGS and self._skip_depth == 0:
+            self.text_parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth > 0:
+            return
+        if self._in_title:
+            self.title_parts.append(data)
+        self.text_parts.append(data)
+
+
+async def fetch_url_text(url: str) -> tuple[str, str]:
+    """Fetch a public http(s) URL and return (title, clean_text).
+
+    Raises ValueError for invalid/blocked URLs or non-text responses, and
+    RuntimeError if the HTTP request fails.
+    """
+    from .tools.http_exec import _blocked_reason
+
+    cleaned = url.strip()
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("URL must start with http:// or https://")
+    blocked = _blocked_reason(cleaned)
+    if blocked:
+        raise ValueError(blocked)
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+            response = await client.get(cleaned, headers={"User-Agent": "RenoAI-KnowledgeBot/1.0"})
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"Could not fetch URL ({type(exc).__name__})") from exc
+    if response.status_code >= 300:
+        raise RuntimeError(f"URL returned HTTP {response.status_code}")
+
+    content_type = response.headers.get("content-type", "").lower()
+    raw = response.text
+    if "html" in content_type or "<html" in raw[:500].lower():
+        parser = _HtmlTextExtractor()
+        parser.feed(raw)
+        title = " ".join("".join(parser.title_parts).split()).strip()
+        joined = "".join(parser.text_parts)
+        lines = [" ".join(line.split()) for line in joined.splitlines()]
+        text = "\n\n".join(line for line in lines if line)
+    elif content_type.startswith("text/") or "json" in content_type or "xml" in content_type:
+        title = parsed.netloc
+        text = raw.strip()
+    else:
+        raise ValueError(f"Unsupported content type: {content_type or 'unknown'}")
+
+    fallback_title = f"{parsed.netloc}{parsed.path}".rstrip("/")
+    return (title or fallback_title)[:220], text[:200_000].strip()
 # Only these are localized; everything the operator wrote is inserted as is.
 _PROMPT_TEXT = {
     "es": {
@@ -265,7 +371,7 @@ _PROMPT_TEXT = {
         "q": "P",
         "a": "R",
         "documents": "Documentos",
-        "grounding": "Usa este conocimiento cuando sea relevante. No inventes información que no aparezca aquí.",
+        "grounding": "Usa este conocimiento cuando sea relevante y cita el documento fuente cuando respondas con base en él. No inventes información que no aparezca aquí.",
         "contact": "Contacto",
         "contact_name": "Nombre",
         "contact_phone": "Teléfono",
@@ -310,7 +416,7 @@ _PROMPT_TEXT = {
         "q": "Q",
         "a": "A",
         "documents": "Documents",
-        "grounding": "Use this knowledge when it is relevant. Do not invent information that is not here.",
+        "grounding": "Use this knowledge when it is relevant and cite the source document name when answering from it. Do not invent information that is not here.",
         "contact": "Contact",
         "contact_name": "Name",
         "contact_phone": "Phone",

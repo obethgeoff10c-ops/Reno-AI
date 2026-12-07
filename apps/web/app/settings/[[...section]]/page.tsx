@@ -11,20 +11,25 @@ import { useToast } from "@/components/toast";
 import { api, messageFrom } from "@/lib/api";
 import { useT, type TranslateFn } from "@/lib/i18n";
 import { PROVIDERS } from "@/lib/providers";
-import type { Agency, Provider, ProviderTest } from "@/types";
+import type { Agency, BillingQuotaStatus, Provider, ProviderTest } from "@/types";
 
 export default function SettingsPage() {
   const t = useT();
   const toast = useToast();
   const [agency, setAgency] = useState<Agency | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [quota, setQuota] = useState<BillingQuotaStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [logoVersion, setLogoVersion] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
-    const [a, p] = await Promise.all([api<Agency>("/agency"), api<Provider[]>("/providers")]);
-    setAgency(a); setProviders(p);
+    const [a, p, q] = await Promise.all([
+      api<Agency>("/agency"),
+      api<Provider[]>("/providers"),
+      api<BillingQuotaStatus>("/billing/quota").catch(() => null),
+    ]);
+    setAgency(a); setProviders(p); setQuota(q);
   };
   useEffect(() => { load(); }, []);
 
@@ -65,6 +70,29 @@ export default function SettingsPage() {
     catch (err) { toast.error(messageFrom(err)); } finally { setBusy(false); }
   }
 
+  async function saveQuota(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!quota) return;
+    setBusy(true);
+    try {
+      const updated = await api<BillingQuotaStatus>("/billing/quota", {
+        method: "PUT",
+        body: JSON.stringify({
+          plan_name: quota.plan_name,
+          monthly_token_limit: quota.monthly_token_limit,
+          monthly_cost_limit_usd: quota.monthly_cost_limit_usd,
+          enforce_limit: quota.enforce_limit,
+        }),
+      });
+      setQuota(updated);
+      toast.success(t("settings.index.quotaSaved"));
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!agency) return <div className="page"><PageHead eyebrow={t("settings.index.eyebrow")} title={t("settings.index.title")} description={t("settings.index.description")} /><FormSkeleton sections={2} /></div>;
   return <div className="page"><PageHead eyebrow={t("settings.index.eyebrow")} title={t("settings.index.title")} description={t("settings.index.description")} />
 
@@ -80,6 +108,43 @@ export default function SettingsPage() {
     </section>
 
     <PhoneAccounts />
+
+    {quota && (
+      <form className="page-form" onSubmit={saveQuota}>
+        <section className="form-section">
+          <div className="section-copy">
+            <h2>{t("settings.index.quotaHeading")}</h2>
+            <p>{t("settings.index.quotaCopy")}</p>
+          </div>
+          <div className="form-fields">
+            <div className="form-grid">
+              <div><small>{t("settings.index.quotaTokensUsed")}</small><strong>{quota.tokens_used.toLocaleString()}</strong></div>
+              <div><small>{t("settings.index.quotaCostUsed")}</small><strong>${quota.cost_used_usd.toFixed(2)}</strong></div>
+            </div>
+            <div className="form-grid">
+              <label>{t("settings.index.quotaPlan")}
+                <select value={quota.plan_name} onChange={(e) => setQuota({ ...quota, plan_name: e.target.value as BillingQuotaStatus["plan_name"] })}>
+                  <option value="starter">starter</option>
+                  <option value="pro">pro</option>
+                  <option value="enterprise">enterprise</option>
+                </select>
+              </label>
+              <label>{t("settings.index.quotaTokenLimit")}
+                <input type="number" min={0} value={quota.monthly_token_limit} onChange={(e) => setQuota({ ...quota, monthly_token_limit: Number(e.target.value) || 0 })} />
+              </label>
+            </div>
+            <label>{t("settings.index.quotaCostLimit")}
+              <input type="number" min={0} step="1" value={quota.monthly_cost_limit_usd} onChange={(e) => setQuota({ ...quota, monthly_cost_limit_usd: Number(e.target.value) || 0 })} />
+            </label>
+            <label className="switch-row">
+              <input type="checkbox" checked={quota.enforce_limit} onChange={(e) => setQuota({ ...quota, enforce_limit: e.target.checked })} />
+              <span>{t("settings.index.quotaEnforce")}</span>
+            </label>
+            <button className="button primary align-start" disabled={busy}><Save size={16} /> {t("settings.index.quotaSave")}</button>
+          </div>
+        </section>
+      </form>
+    )}
 
   </div>;
 }

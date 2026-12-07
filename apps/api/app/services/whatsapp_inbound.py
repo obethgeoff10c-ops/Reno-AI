@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..database import new_session
 from .contacts import display_name, phone_from_chat_id, previous_conversation_recap, rename_conversations, resolve_contact
+from .consent import is_opt_out_message, record_consent
 from .conversation_state import exchanged_only, note_inbound, note_reply
 from ..models import Agent, Conversation, Message, MessageAttachment, now_utc
 from .attachments import llm_text, store_attachment
@@ -266,7 +267,11 @@ async def process_inbound(
         if quoted:
             visitor_message.quoted_message_id = quoted.id
     conversation.updated_at = now_utc()
-    blocked = conversation.contact is not None and conversation.contact.blocked_at is not None
+    if conversation.contact is not None and is_opt_out_message(display_content):
+        record_consent(db, channel.agency_id, conversation.contact, "opted_out", source=f"{conversation_channel}_stop")
+    blocked = conversation.contact is not None and (
+        conversation.contact.blocked_at is not None or conversation.contact.consent_status == "opted_out"
+    )
     if not blocked:
         note_inbound(db, conversation)
     if conversation_channel == "whatsapp_cloud" and channel.coexistence:

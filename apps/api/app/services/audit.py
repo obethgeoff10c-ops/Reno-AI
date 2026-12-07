@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """RBAC, activity audit logging, and notification center helpers."""
 
 from fastapi import HTTPException
@@ -57,3 +58,32 @@ def push_notification(
     db.add(row)
     db.flush()
     return row
+=======
+"""Agency-scoped audit log helper."""
+
+from sqlalchemy.orm import Session
+
+from ..models import AuditLog, User
+
+
+def record_audit(
+    db: Session,
+    user: User,
+    action: str,
+    resource_type: str,
+    resource_id: str = "",
+    details: dict | None = None,
+) -> AuditLog:
+    """Append an audit log entry inside the caller's session."""
+    entry = AuditLog(
+        agency_id=user.agency_id,
+        user_id=user.id,
+        user_email=user.email,
+        action=action,
+        resource_type=resource_type,
+        resource_id=str(resource_id),
+        details=details or {},
+    )
+    db.add(entry)
+    return entry
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

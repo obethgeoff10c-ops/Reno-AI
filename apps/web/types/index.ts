@@ -98,6 +98,7 @@ export type Agent = {
   schedule_enabled: boolean;
   schedule_slots: ScheduleSlot[];
   kind: AgentKind;
+  voice_provider?: "elevenlabs" | "bolna";
   voice_id: string;
   voice_name: string;
   greeting: string; transfer_number: string | null; transfer_when: string;
@@ -125,8 +126,64 @@ export type ProviderTest = { ok: boolean; message: string; models: string[] };
 
 // Phone calls: the agency's accounts (ElevenLabs and its carriers) and the
 // lines its clients' agents answer.
-export type CallProvider = "elevenlabs" | "twilio" | "telnyx";
+export type CallProvider = "elevenlabs" | "bolna" | "twilio" | "telnyx";
 export type CallAccount = { provider: CallProvider; configured: boolean; stored: boolean; source: "agency" | "deployment" | "none"; secret_hint: string; last_error: string | null };
+export type BolnaLanguage = "tanglish" | "ta" | "en";
+export type BolnaAgent = {
+  id: string;
+  agent_id: string;
+  bolna_agent_id: string | null;
+  name: string;
+  language: BolnaLanguage;
+  telephony_provider: "vobiz" | "plivo" | "twilio";
+  stt_provider: string;
+  stt_model: string;
+  tts_provider: string;
+  tts_model: string;
+  tts_voice: string;
+  llm_provider: string;
+  llm_model: string;
+  temperature: number;
+  max_tokens: number;
+  welcome_message: string;
+  inbound_enabled: boolean;
+  inbound_phone_number: string | null;
+  call_timeout_seconds: number;
+  transfer_number: string | null;
+  transfer_message: string;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type BolnaCall = {
+  id: string;
+  bolna_call_id: string | null;
+  direction: "inbound" | "outbound";
+  caller_number: string | null;
+  customer_name: string | null;
+  call_reason: string | null;
+  duration_seconds: number | null;
+  status: string;
+  transfer_occurred: boolean;
+  campaign_id: string | null;
+  started_at: string;
+  ended_at: string | null;
+};
+export type BolnaCampaign = {
+  id: string;
+  bolna_agent_db_id: string;
+  name: string;
+  status: "pending" | "running" | "paused" | "completed" | "failed";
+  total_calls: number;
+  success_count: number;
+  fail_count: number;
+  calling_hours_start: string | null;
+  calling_hours_end: string | null;
+  from_phone_number: string | null;
+  scheduled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
 export type PhoneModel = { id: string; label: string; realtime: boolean };
 export type PhoneVoice = { voice_id: string; name: string; accent: string; gender: string; description: string; preview_url: string | null };
 export type CarrierNumber = { id: string; phone_number: string; name: string };
@@ -158,6 +215,7 @@ export type KnowledgeDocument = {
   filename: string;
   source_url?: string | null;
   doc_type?: "upload" | "url" | "text";
+  source_type?: "file" | "url";
   status: "processed" | "error" | "pending";
   error_message: string | null;
   character_count: number;
@@ -165,6 +223,117 @@ export type KnowledgeDocument = {
   // Embedding model of the stored chunks; null when nothing is indexed.
   indexed_model: string | null;
   chunk_count: number;
+};
+
+export type HttpToolTestResult = {
+  ok: boolean;
+  is_error: boolean;
+  output: string;
+  duration_ms: number;
+};
+
+export type GuardrailsConfig = {
+  pii_redaction: boolean;
+  prompt_injection_defense: boolean;
+  blocked_topics: string[];
+  refusal_message: string;
+  max_output_chars: number;
+};
+
+export type GuardrailsTestResult = {
+  allowed: boolean;
+  cleaned_text: string;
+  reason: string | null;
+  refusal: string | null;
+  flags: string[];
+};
+
+export type AgentVersion = {
+  id: string;
+  agent_id: string;
+  version_number: number;
+  environment: "draft" | "staging" | "production";
+  label: string;
+  created_by: string;
+  created_at: string;
+};
+
+export type AgentEvalCase = {
+  id: string;
+  agent_id: string;
+  question: string;
+  expected_answer: string;
+  tags: string[];
+  created_at: string;
+};
+
+export type AgentEvalRun = {
+  id: string;
+  agent_id: string;
+  total_cases: number;
+  passed_cases: number;
+  avg_score: number;
+  results: {
+    case_id: string;
+    question: string;
+    expected_answer: string;
+    actual_answer: string;
+    score: number;
+    passed: boolean;
+  }[];
+  created_by: string;
+  created_at: string;
+};
+
+export type AuditLogEntry = {
+  id: string;
+  user_email: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  details: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AgentMemoryItem = {
+  id: string;
+  agent_id: string | null;
+  contact_id: string | null;
+  key: string;
+  value: string;
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type AgentDelegateItem = {
+  id: string;
+  agent_id: string;
+  target_agent_id: string;
+  name: string;
+  description: string;
+  created_at: string;
+};
+
+export type WorkflowItem = {
+  id: string;
+  client_id: string;
+  agent_id: string | null;
+  name: string;
+  trigger_type: "manual" | "webhook" | "schedule";
+  steps: { type: "agent_prompt" | "human_approval"; prompt: string }[];
+  is_active: boolean;
+  created_at: string;
+};
+
+export type WorkflowRunItem = {
+  id: string;
+  workflow_id: string;
+  status: string;
+  current_step: number;
+  context: Record<string, unknown>;
+  step_logs: Record<string, unknown>[];
+  created_at: string;
+  updated_at: string;
 };
 export type EmbeddingModelInfo = { id: string; provider: string; label: string; context_window: number; input_price_per_1k: number; note: string };
 
@@ -585,6 +754,27 @@ export type SocialHistoryJob = {
   limited: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type AgentFeedbackItem = {
+  id: string;
+  agent_id: string;
+  rating: "up" | "down";
+  comment: string;
+  suggested_question: string;
+  suggested_answer: string;
+  status: "pending" | "applied" | "dismissed";
+  created_at: string;
+};
+
+export type BillingQuotaStatus = {
+  plan_name: "starter" | "pro" | "enterprise";
+  monthly_token_limit: number;
+  monthly_cost_limit_usd: number;
+  enforce_limit: boolean;
+  tokens_used: number;
+  cost_used_usd: number;
+  within_quota: boolean;
 };
 
 export type ReportGroup = { id: string | null; name: string; replies: number; input_tokens: number; output_tokens: number; cost_usd: number };

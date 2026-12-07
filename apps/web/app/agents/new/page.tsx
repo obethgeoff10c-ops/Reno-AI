@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, Cpu, ImageIcon, LoaderCircle, PencilLine, Phone } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, ChevronLeft, ChevronRight, Cpu, ImageIcon, LoaderCircle, PencilLine, Phone, Upload } from "lucide-react";
 import { Alert } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { api, messageFrom } from "@/lib/api";
@@ -15,7 +15,7 @@ import { agentTemplates, localize } from "@/lib/agent-templates";
 import { VoiceModelPicker } from "@/components/voice-model-picker";
 import { VoicePicker } from "@/components/voice-picker";
 import { voicePickerExtensions } from "@/lib/extensions/voice-picker";
-import type { Agent, AgentKind, Client } from "@/types";
+import type { Agent, AgentKind, BolnaLanguage, Client } from "@/types";
 import { AiHint } from "@/components/ai-hint";
 
 type Step = "template" | "voice" | "identity" | "essentials" | "model" | "review";
@@ -43,8 +43,59 @@ export default function NewAgentPage() {
   const [reached, setReached] = useState(0);
   const setStep = (next: number | ((s: number) => number)) => setStepState((s) => { const value = typeof next === "function" ? next(s) : next; setReached((r) => Math.max(r, value)); return value; });
   const [clients, setClients] = useState<Client[]>([]);
+  const [marketplace, setMarketplace] = useState<{ id: string; name: string; category: string; description: string }[]>([]);
+  const [skillPacks, setSkillPacks] = useState<{ id: string; name: string; vertical: string; description: string }[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  async function importConfigFile(file: File | undefined) {
+    if (!file || !clientId) return;
+    setBusy(true);
+    try {
+      const raw = JSON.parse(await file.text());
+      const agent = await api<Agent>("/agents/import", {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId, config: raw }),
+      });
+      router.push(`/agents/${agent.id}`);
+    } catch (err) {
+      toast.error(messageFrom(err) || t("agents.wizard.importFailed"));
+      setBusy(false);
+    } finally {
+      if (importRef.current) importRef.current.value = "";
+    }
+  }
+
+  async function installSkillPack(packId: string) {
+    if (!clientId) return;
+    setBusy(true);
+    try {
+      const agent = await api<Agent>(`/skill-packs/${packId}/install`, {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId }),
+      });
+      router.push(`/agents/${agent.id}`);
+    } catch (err) {
+      toast.error(messageFrom(err));
+      setBusy(false);
+    }
+  }
+
+  async function installMarketplace(templateId: string) {
+    if (!clientId) return;
+    setBusy(true);
+    try {
+      const agent = await api<Agent>(`/marketplace/templates/${templateId}/install`, {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId }),
+      });
+      router.push(`/agents/${agent.id}`);
+    } catch (err) {
+      toast.error(messageFrom(err));
+      setBusy(false);
+    }
+  }
 
   const [templateId, setTemplateId] = useState("");
   const [clientId, setClientId] = useState("");
@@ -63,6 +114,8 @@ export default function NewAgentPage() {
   // Multimodal understanding is on unless the user switches it off here.
   const [imageEnabled, setImageEnabled] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [voiceProvider, setVoiceProvider] = useState<"elevenlabs" | "bolna">("elevenlabs");
+  const [bolnaLanguage, setBolnaLanguage] = useState<BolnaLanguage>("tanglish");
   const [voice, setVoice] = useState<{ id: string; name: string }>({ id: "", name: "" });
   const [greeting, setGreeting] = useState("");
 
@@ -76,6 +129,12 @@ export default function NewAgentPage() {
       setClients(c);
       setClientId(preferred || c[0]?.id || "");
     }).catch(() => {}).finally(() => setLoaded(true));
+    api<{ id: string; name: string; category: string; description: string }[]>("/marketplace/templates")
+      .then(setMarketplace)
+      .catch(() => {});
+    api<{ id: string; name: string; vertical: string; description: string }[]>("/skill-packs")
+      .then(setSkillPacks)
+      .catch(() => {});
   }, []);
 
   const promptTokens = useMemo(() => estimateTokens([brief.summary, brief.products, brief.audience, brief.policies, instructions, brief.dos, brief.donts, personality].join("\n")), [brief, instructions, personality]);
@@ -109,15 +168,44 @@ export default function NewAgentPage() {
   async function create() {
     setBusy(true);
     const voiceAgent = kind === "voice";
+    const isBolna = voiceAgent && voiceProvider === "bolna";
     try {
       const agent = await api<Agent>("/agents", { method: "POST", body: JSON.stringify({
         client_id: clientId, name, instructions, personality,
         brief_summary: brief.summary, brief_products: brief.products, brief_audience: brief.audience, brief_policies: brief.policies, brief_dos: brief.dos, brief_donts: brief.donts,
-        provider, model: model || "", prompt_language: lang,
-        temperature, max_tokens: maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, is_active: true,
+        provider, model: isBolna ? "gpt-4.1-mini" : (model || ""), prompt_language: lang,
+        temperature: isBolna ? 0.3 : temperature, max_tokens: isBolna ? 400 : maxTokens, memory_limit: memoryLimit, phone_handover_minutes: phoneHandoverMinutes, reply_delay_min_seconds: replyDelayMin, reply_delay_max_seconds: replyDelayMax, is_active: true,
         image_enabled: !voiceAgent && imageEnabled, audio_enabled: !voiceAgent && audioEnabled,
-        kind, voice_id: voiceAgent ? voice.id : "", voice_name: voiceAgent ? voice.name : "", greeting: voiceAgent ? greeting.trim() : "",
+        kind, voice_provider: voiceAgent ? voiceProvider : "elevenlabs",
+        voice_id: voiceAgent && !isBolna ? voice.id : "", voice_name: voiceAgent && !isBolna ? voice.name : "",
+        greeting: voiceAgent ? greeting.trim() : "",
       }) });
+      if (isBolna) {
+        const useSarvam = bolnaLanguage === "tanglish" || bolnaLanguage === "ta";
+        const bolnaSaved = await api<{ last_error?: string | null }>(`/bolna/agents/${agent.id}`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: agent.name,
+            language: bolnaLanguage,
+            telephony_provider: useSarvam ? "vobiz" : "twilio",
+            stt_provider: useSarvam ? "sarvam" : "deepgram",
+            stt_model: useSarvam ? "saaras:v4" : "nova-2",
+            tts_provider: useSarvam ? "sarvam" : "elevenlabs",
+            tts_model: useSarvam ? "bulbul:v3" : "",
+            llm_provider: "openai",
+            llm_model: "gpt-4.1-mini",
+            temperature: 0.3,
+            max_tokens: 400,
+            welcome_message: greeting.trim(),
+          }),
+        }).catch((err) => {
+          toast.error(messageFrom(err));
+          return null;
+        });
+        if (bolnaSaved?.last_error) {
+          toast.error(`Saved locally, but Bolna sync failed: ${bolnaSaved.last_error}`);
+        }
+      }
       router.push(`/agents/${agent.id}`);
     } catch (err) { toast.error(messageFrom(err)); setBusy(false); }
   }
@@ -140,7 +228,7 @@ export default function NewAgentPage() {
     <Link href="/agents" className="back-link"><ArrowLeft size={17} /> {t("agents.new.back")}</Link>
     {kind === "voice"
       ? <header className="wizard-head"><span className="eyebrow"><Phone size={13} /> {t("phone.agent.newEyebrow")}</span><h1>{t("phone.agent.newTitle")}</h1></header>
-      : <header className="wizard-head"><span className="eyebrow">{t("agents.new.eyebrow")}</span><h1>{t("agents.new.title")}</h1></header>}
+      : <header className="wizard-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}><div><span className="eyebrow">{t("agents.new.eyebrow")}</span><h1>{t("agents.new.title")}</h1></div><button type="button" className="button secondary" disabled={busy || !clientId} onClick={() => importRef.current?.click()}><Upload size={15} /> {t("agents.wizard.importConfig")}</button><input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => importConfigFile(e.target.files?.[0])} /></header>}
 
     <ol className="wizard-steps">
       {steps.map((key, index) => { const open = reachable(index); return (
@@ -176,11 +264,64 @@ export default function NewAgentPage() {
             <small>{t("agents.wizard.blankTagline")}</small>
           </button>
         </div>
+        {marketplace.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <h3 style={{ fontSize: 14, marginBottom: 8 }}>Marketplace</h3>
+            <div className="template-grid">
+              {marketplace.map((tpl) => (
+                <button type="button" key={tpl.id} className="template-card" disabled={busy || !clientId} onClick={() => installMarketplace(tpl.id)}>
+                  <span className="template-card-top"><em className="template-badge">{tpl.category}</em></span>
+                  <strong>{tpl.name}</strong>
+                  <small>{tpl.description}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {skillPacks.length > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <h3 style={{ fontSize: 14, marginBottom: 8 }}>Skill Packs</h3>
+            <div className="template-grid">
+              {skillPacks.map((pack) => (
+                <button type="button" key={pack.id} className="template-card" disabled={busy || !clientId} onClick={() => installSkillPack(pack.id)}>
+                  <span className="template-card-top"><em className="template-badge">{pack.vertical}</em></span>
+                  <strong>{pack.name}</strong>
+                  <small>{pack.description}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>}
 
       {current === "voice" && <div className="wizard-fields">
         <div className="wizard-copy"><h2>{t("phone.agent.stepVoiceTitle")}</h2><p>{t(voicePickerExtensions.voices.length ? "phone.agent.stepVoiceCatalogSubtitle" : "phone.agent.stepVoiceSubtitle")}</p></div>
-        <VoicePicker language={lang} value={voice.id} name={voice.name} onChange={setVoice} />
+        <label>
+          {t("phone.bolna.providerLabel")}
+          <select value={voiceProvider} onChange={(e) => {
+            const next = e.target.value as "elevenlabs" | "bolna";
+            setVoiceProvider(next);
+            if (next === "bolna" && !greeting.trim()) {
+              setGreeting("Vanakkam! Customer support-ku welcome. Naan ungalukku eppadi help pannalam?");
+            }
+          }}>
+            <option value="elevenlabs">{t("phone.bolna.providerElevenlabs")}</option>
+            <option value="bolna">{t("phone.bolna.providerBolna")}</option>
+          </select>
+        </label>
+        {voiceProvider === "elevenlabs" ? (
+          <VoicePicker language={lang} value={voice.id} name={voice.name} onChange={setVoice} />
+        ) : (
+          <label>
+            {t("phone.bolna.languageLabel")}
+            <select value={bolnaLanguage} onChange={(e) => setBolnaLanguage(e.target.value as BolnaLanguage)}>
+              <option value="tanglish">{t("phone.bolna.langTanglish")}</option>
+              <option value="ta">{t("phone.bolna.langTamil")}</option>
+              <option value="en">{t("phone.bolna.langEnglish")}</option>
+            </select>
+            <span className="field-help">Defaults: Sarvam Saaras v4 (STT) · Sarvam Bulbul v3 (TTS) · OpenAI gpt-4.1-mini</span>
+          </label>
+        )}
         <label>{t("phone.channel.greetingLabel")}<textarea rows={2} maxLength={600} value={greeting} placeholder={t("phone.channel.greetingPlaceholder")} onChange={(e) => setGreeting(e.target.value)} /></label>
         <span className="field-help">{t("phone.channel.greetingHint")}</span>
       </div>}
@@ -229,10 +370,13 @@ export default function NewAgentPage() {
           {kind === "chat" && <div><dt>{t("agents.new.modelLabel")}</dt><dd>{modelOptionsFor(provider).find((item) => item.id === model)?.label || model}</dd></div>}
           <div><dt>{t("agents.wizard.reviewPrompt")}</dt><dd><span className="token-pill"><Cpu size={14} strokeWidth={1.5} /> {t("agents.wizard.tokens", { count: promptTokens.toLocaleString(lang) })}</span></dd></div>
         </dl>
-        {kind === "voice" && <>
+        {kind === "voice" && voiceProvider === "elevenlabs" && <>
           <label>{t("agents.new.modelLabel")}<VoiceModelPicker value={model} onChange={setModel} /></label>
           <span className="field-help">{t("phone.agent.modelHint")}</span>
         </>}
+        {kind === "voice" && voiceProvider === "bolna" && (
+          <p className="field-help">Bolna AI · Sarvam Saaras v4 + Bulbul v3 · OpenAI gpt-4.1-mini ({bolnaLanguage})</p>
+        )}
       </div>}
     </section>
 

@@ -287,6 +287,7 @@ class AgentBase(BaseModel):
     schedule_slots: list[ScheduleSlot] = []
     # Fixed at creation: a chat agent answers messages, a voice agent calls.
     kind: Literal["chat", "voice"] = "chat"
+    voice_provider: Literal["elevenlabs", "bolna"] = "elevenlabs"
     voice_id: str = Field(default="", max_length=80)
     voice_name: str = Field(default="", max_length=180)
     greeting: str = Field(default="", max_length=600)
@@ -343,6 +344,7 @@ class AgentUpdate(BaseModel):
     change_note: str | None = Field(default=None, max_length=500)
     schedule_enabled: bool | None = None
     schedule_slots: list[ScheduleSlot] | None = None
+    voice_provider: Literal["elevenlabs", "bolna"] | None = None
     voice_id: str | None = Field(default=None, max_length=80)
     voice_name: str | None = Field(default=None, max_length=180)
     greeting: str | None = Field(default=None, max_length=600)
@@ -392,6 +394,7 @@ class AgentOut(ORMModel):
     schedule_enabled: bool
     schedule_slots: list[ScheduleSlot]
     kind: str
+    voice_provider: str = "elevenlabs"
     voice_id: str
     voice_name: str
     greeting: str
@@ -438,8 +441,13 @@ class DocumentOut(ORMModel):
     id: uuid.UUID
     collection_id: uuid.UUID | None = None
     filename: str
+<<<<<<< HEAD
     source_url: str | None = None
     doc_type: str = "upload"
+=======
+    source_type: str = "file"
+    source_url: str | None = None
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     status: str
     error_message: str | None
     created_at: datetime
@@ -447,6 +455,11 @@ class DocumentOut(ORMModel):
     # Embedding model of the stored chunks, or None when nothing is indexed.
     indexed_model: str | None = None
     chunk_count: int = 0
+
+
+class DocumentUrlIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    title: str | None = Field(default=None, max_length=200)
 
 
 class MediaAssetOut(ORMModel):
@@ -1610,3 +1623,82 @@ class ConversationFacets(BaseModel):
     with_ad: int
     without_ad: int
     facets: list[ConversationFacet]
+
+
+class AgentConfigQAExport(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=4000)
+
+
+class AgentConfigToolExport(BaseModel):
+    type: Literal["http", "mcp"] = "http"
+    name: str = Field(min_length=1, max_length=40)
+    description: str = ""
+    url: str
+    http_method: str = "GET"
+    prompt_instructions: str = ""
+    body_params: list[dict] = []
+    query_params: list[dict] = []
+    timeout_seconds: int = Field(default=30, ge=1, le=120)
+    transport: str = "streamable_http"
+    enabled: bool = True
+    enabled_tools: list[str] | None = None
+    has_headers: bool = False
+
+
+class AgentConfigBody(BaseModel):
+    name: str = Field(min_length=1, max_length=180)
+    instructions: str = ""
+    personality: str = ""
+    brief_summary: str = ""
+    brief_products: str = ""
+    brief_audience: str = ""
+    brief_policies: str = ""
+    brief_dos: str = ""
+    brief_donts: str = ""
+    model: str = ""
+    provider: str = Field(default="openrouter", pattern=r"^(openrouter)$")
+    prompt_language: str = Field(default="es", pattern=r"^(en|es)$")
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=2048, ge=1, le=32000)
+    memory_limit: int = Field(default=30, ge=0, le=200)
+    phone_handover_minutes: int = Field(default=10, ge=1, le=1440)
+    reply_delay_min_seconds: int = Field(default=6, ge=0, le=REPLY_DELAY_MAX_SECONDS)
+    reply_delay_max_seconds: int = Field(default=9, ge=0, le=REPLY_DELAY_MAX_SECONDS)
+    image_enabled: bool = True
+    image_model: str = Field(default="", max_length=180)
+    audio_enabled: bool = True
+    audio_model: str = Field(default=DEFAULT_AUDIO_MODEL, max_length=180)
+    embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, max_length=180)
+    schedule_enabled: bool = False
+    schedule_slots: list[ScheduleSlot] = []
+    kind: Literal["chat", "voice"] = "chat"
+    voice_provider: Literal["elevenlabs", "bolna"] = "elevenlabs"
+    voice_id: str = Field(default="", max_length=80)
+    voice_name: str = Field(default="", max_length=180)
+    greeting: str = Field(default="", max_length=600)
+    transfer_number: str | None = Field(default=None, max_length=32)
+    transfer_when: str = Field(default="", max_length=600)
+    resolve_enabled: bool = True
+    follow_up_enabled: bool = False
+    follow_up_first_minutes: int | None = None
+    follow_up_second_minutes: int | None = None
+    follow_up_close_minutes: int | None = None
+    follow_up_first_text: str | None = None
+    follow_up_second_text: str | None = None
+    follow_up_close_text: str | None = None
+    follow_up_channels: list[str] = []
+
+
+class AgentConfigExport(BaseModel):
+    schema_version: Literal["1.0"] = "1.0"
+    exported_at: datetime | None = None
+    agent: AgentConfigBody
+    qa_pairs: list[AgentConfigQAExport] = []
+    tools: list[AgentConfigToolExport] = []
+
+
+class AgentConfigImportIn(BaseModel):
+    client_id: uuid.UUID
+    name: str | None = Field(default=None, min_length=1, max_length=180)
+    config: AgentConfigExport

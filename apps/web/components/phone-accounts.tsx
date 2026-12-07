@@ -14,6 +14,7 @@ type Field = { name: "api_key" | "account_sid" | "auth_token"; label: I18nKey; s
 type Carrier = "twilio" | "telnyx";
 const FIELDS: Record<CallProvider, Field[]> = {
   elevenlabs: [{ name: "api_key", label: "phone.settings.apiKey", secret: true }],
+  bolna: [{ name: "api_key", label: "phone.settings.apiKey", secret: true }],
   twilio: [
     { name: "account_sid", label: "phone.settings.accountSid", secret: true },
     { name: "auth_token", label: "phone.settings.authToken", secret: true },
@@ -24,19 +25,27 @@ const FIELDS: Record<CallProvider, Field[]> = {
 // its path as the link text so it can be found by hand too.
 const GUIDES: Record<CallProvider, { url: string; label: I18nKey }> = {
   elevenlabs: { url: "https://elevenlabs.io/app/settings/api-keys", label: "phone.settings.elevenlabsGuide" },
+  bolna: { url: "https://platform.bolna.ai/", label: "phone.bolna.apiKeyGuide" },
   twilio: { url: "https://console.twilio.com/", label: "phone.settings.twilioGuide" },
   telnyx: { url: "https://portal.telnyx.com/#/app/api-keys", label: "phone.settings.telnyxGuide" },
 };
 const CARRIERS: { id: Carrier; name: string }[] = [{ id: "twilio", name: "Twilio" }, { id: "telnyx", name: "Telnyx" }];
-const nameOf = (provider: CallProvider) => provider === "elevenlabs" ? "ElevenLabs" : provider === "twilio" ? "Twilio" : "Telnyx";
+const nameOf = (provider: CallProvider) =>
+  provider === "elevenlabs" ? "ElevenLabs" : provider === "bolna" ? "Bolna AI" : provider === "twilio" ? "Twilio" : "Telnyx";
 
-/** Settings > Phone calls: the agency's ElevenLabs key and the account of the
+/** Settings > Phone calls: the agency's ElevenLabs/Bolna keys and the account of the
  * phone carrier its numbers are bought from. Each is checked with the
  * provider before it is stored. */
 export function PhoneAccounts() {
   const t = useT();
   const [accounts, setAccounts] = useState<CallAccount[] | null>(null);
-  const load = () => api<CallAccount[]>("/phone/accounts").then(setAccounts).catch(() => setAccounts([]));
+  const load = () =>
+    Promise.all([
+      api<CallAccount[]>("/phone/accounts").catch(() => [] as CallAccount[]),
+      api<CallAccount>("/bolna/account").catch(() => null),
+    ]).then(([phoneAccs, bolnaAcc]) => {
+      setAccounts(bolnaAcc ? [...phoneAccs, bolnaAcc] : phoneAccs);
+    });
   useEffect(() => { load(); }, []);
   const stateOf = (provider: CallProvider) => accounts?.find((a) => a.provider === provider);
   // A deployment that lends its ElevenLabs account leaves only the carrier to connect.
@@ -47,6 +56,9 @@ export function PhoneAccounts() {
       {!voiceLent && <section className="form-section"><div className="section-copy"><h2>{t("phone.settings.elevenlabsTitle")}</h2><p>{t("phone.settings.elevenlabsCopy")}</p></div>
         <div className="form-fields key-form"><AccountForm provider="elevenlabs" state={stateOf("elevenlabs")} onChange={load} /></div>
       </section>}
+      <section className="form-section"><div className="section-copy"><h2>{t("phone.bolna.apiKeyTitle")}</h2><p>{t("phone.bolna.apiKeyCopy")}</p></div>
+        <div className="form-fields key-form"><AccountForm provider="bolna" state={stateOf("bolna")} onChange={load} /></div>
+      </section>
       <CarrierSection stateOf={stateOf} onChange={load} />
     </>}
   </section>;
@@ -100,9 +112,10 @@ function AccountForm({ provider, state, onChange, onCancel }: { provider: CallPr
     setBusy(true);
     try {
       const body = JSON.stringify(Object.fromEntries(fields.map((f) => [f.name, (values[f.name] || "").trim()])));
-      const test = await api<{ ok: boolean; message: string }>(`/phone/accounts/${provider}/validate`, { method: "POST", body });
+      const base = provider === "bolna" ? "/bolna/account" : `/phone/accounts/${provider}`;
+      const test = await api<{ ok: boolean; message: string }>(`${base}/validate`, { method: "POST", body });
       if (!test.ok) { toast.error(test.message); return; }
-      await api(`/phone/accounts/${provider}`, { method: "PUT", body });
+      await api(base, { method: "PUT", body });
       toast.success(test.message);
       setValues({}); setReplacing(false); onChange();
     } catch (err) { toast.error(messageFrom(err)); } finally { setBusy(false); }
@@ -110,7 +123,8 @@ function AccountForm({ provider, state, onChange, onCancel }: { provider: CallPr
 
   // Errors stay in the confirmation dialog, which shows them.
   async function remove() {
-    await api(`/phone/accounts/${provider}`, { method: "DELETE" });
+    const base = provider === "bolna" ? "/bolna/account" : `/phone/accounts/${provider}`;
+    await api(base, { method: "DELETE" });
     toast.success(t("phone.settings.removed"));
     onChange();
   }

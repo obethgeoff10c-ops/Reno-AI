@@ -146,3 +146,14 @@ class McpTestOut(BaseModel):
     ok: bool
     # name, description, read_only and destructive per discovered tool.
     tools: list[dict]
+
+
+class HttpToolTestIn(BaseModel):
+    args: dict = {}
+
+
+class HttpToolTestOut(BaseModel):
+    ok: bool
+    is_error: bool
+    output: str
+    duration_ms: int

@@ -6,6 +6,7 @@ row is saved; the discovered list is cached on the row for chat-time use.
 
 import json
 import logging
+import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -15,9 +16,10 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import AgentTool, User, now_utc
-from ..schemas_tools import AgentToolIn, AgentToolOut, HttpToolUpdate, McpTestIn, McpTestOut
+from ..schemas_tools import AgentToolIn, AgentToolOut, HttpToolTestIn, HttpToolTestOut, HttpToolUpdate, McpTestIn, McpTestOut
 from ..security import decrypt_secret, encrypt_secret
 from ..services import phone_calls
+from ..services.tools.http_exec import execute_http_tool
 from ..services.tools.mcp_client import _flatten_exceptions, describe_mcp_error, discover_mcp_tools
 from .agents import _agent
 
@@ -145,6 +147,24 @@ def delete_tool(agent_id: uuid.UUID, tool_id: uuid.UUID, db: Session = Depends(g
     db.commit()
     phone_calls.refresh_lines_soon(db, agent_id=agent_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{tool_id}/test", response_model=HttpToolTestOut)
+async def test_http_tool(
+    agent_id: uuid.UUID,
+    tool_id: uuid.UUID,
+    payload: HttpToolTestIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Execute a saved HTTP tool with sample arguments and return its output and latency."""
+    tool = _tool(db, user, agent_id, tool_id)
+    if tool.type != "http":
+        raise HTTPException(status_code=400, detail="Only HTTP tools can be tested with this endpoint")
+    started = time.perf_counter()
+    output, is_error, _files = await execute_http_tool(tool, payload.args)
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    return HttpToolTestOut(ok=not is_error, is_error=is_error, output=output, duration_ms=duration_ms)
 
 
 @router.post("/test-mcp", response_model=McpTestOut)

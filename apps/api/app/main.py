@@ -13,6 +13,7 @@ from .routers import (
     agent_tools,
     agents,
     auth,
+    bolna,
     catalog,
     clients,
     collaboration,
@@ -21,12 +22,24 @@ from .routers import (
     dashboard,
     developer,
     domains,
+<<<<<<< HEAD
     enterprise_hub,
     enterprise_workflows,
+=======
+    governance,
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     industries,
     marketplace,
     memory,
     mobile,
+    phase3,
+    phase4,
+    phase5,
+    phase6,
+    phase7,
+    phase8,
+    phase9,
+    phase12,
     phone,
     portal,
     providers,
@@ -150,6 +163,7 @@ app.include_router(social_webhook.public_router, prefix="/api")
 app.include_router(telegram.router, prefix="/api")
 app.include_router(phone.router, prefix="/api")
 app.include_router(phone.public_router, prefix="/api")
+<<<<<<< HEAD
 app.include_router(memory.router, prefix="/api")
 app.include_router(marketplace.router, prefix="/api")
 app.include_router(developer.router, prefix="/api")
@@ -159,3 +173,16 @@ app.include_router(enterprise_workflows.router, prefix="/api")
 app.include_router(enterprise_hub.router, prefix="/api")
 app.include_router(crm.router, prefix="/api")
 app.include_router(collaboration.router, prefix="/api")
+=======
+app.include_router(bolna.router, prefix="/api")
+app.include_router(bolna.public_router, prefix="/api")
+app.include_router(governance.router, prefix="/api")
+app.include_router(phase3.router, prefix="/api")
+app.include_router(phase4.router, prefix="/api")
+app.include_router(phase5.router, prefix="/api")
+app.include_router(phase6.router, prefix="/api")
+app.include_router(phase7.router, prefix="/api")
+app.include_router(phase8.router, prefix="/api")
+app.include_router(phase9.router, prefix="/api")
+app.include_router(phase12.router, prefix="/api")
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

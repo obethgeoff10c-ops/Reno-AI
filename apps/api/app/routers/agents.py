@@ -16,8 +16,9 @@ from ..database import get_db
 from ..deps import get_current_user
 from ..models import Agent, AgentCaptureField, AgentMediaAsset, AgentQA, AgentTool, AgentVersion, Client, EscalationRule, KnowledgeChunk, KnowledgeCollection, KnowledgeDocument, PortalUser, Team, User, WhatsAppChannel, WhatsAppCloudChannel, WidgetChannel, now_utc
 from ..schemas import (
+    AgentConfigBody, AgentConfigExport, AgentConfigImportIn, AgentConfigQAExport, AgentConfigToolExport,
     AgentCreate, AgentOut, AgentPromptOut, AgentUpdate, CaptureConfigIn, CaptureConfigOut, CaptureFieldOut, ContactFieldOut,
-    DocumentOut, EscalationConfigIn, EscalationConfigOut, FollowUpConfigIn, FollowUpConfigOut, FollowUpToolOut, MediaAssetOut,
+    DocumentOut, DocumentUrlIn, EscalationConfigIn, EscalationConfigOut, FollowUpConfigIn, FollowUpConfigOut, FollowUpToolOut, MediaAssetOut,
     MediaAssetUpdate,
     QAPairCreate, QAPairOut,
     check_reply_delay,
@@ -26,9 +27,13 @@ from ..services import phone_calls
 from ..services.ai import chat_completion
 from ..services.capture import CAPTURE_CHANNELS, field_definitions
 from ..services.follow_ups import FOLLOW_UP_CHANNELS, MAX_MINUTES, MIN_MINUTES, check_schedule, exposed_tool_names, usable_tools
+<<<<<<< HEAD
 from ..services.knowledge import build_system_prompt, embed_document_chunks, reindex_agent, reindex_document
 from ..services.knowledge_extract import SUPPORTED_EXTENSIONS, crawl_url, extract_text_from_upload
 from ..services.providers import resolve_provider_credentials
+=======
+from ..services.knowledge import build_system_prompt, embed_document_chunks, fetch_url_text, reindex_agent, reindex_document
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
 from ..services.attachments import content_disposition, is_inline_safe
 from ..services.media_library import (
     MAX_DESCRIPTION_CHARS, MAX_FILE_UPLOAD_BYTES, MAX_MEDIA_ASSETS, MAX_NAME_CHARS, MediaValidationError, guess_mime, normalize_upload,
@@ -96,12 +101,88 @@ def _transfer_number(value: str | None) -> str | None:
 @router.post("", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
 def create_agent(payload: AgentCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _validate_client(db, user, payload.client_id)
-    if payload.kind == "voice":
+    if payload.kind == "voice" and payload.voice_provider != "bolna":
         _check_voice_model(payload.model)
     agent = Agent(agency_id=user.agency_id, **payload.model_dump(exclude={"transfer_number"}), transfer_number=_transfer_number(payload.transfer_number))
     db.add(agent)
     db.commit()
     return _agent(db, user, agent.id)
+
+
+@router.post("/import", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
+def import_agent_config(payload: AgentConfigImportIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Create a new agent in the target client from a versioned JSON config bundle."""
+    _validate_client(db, user, payload.client_id)
+    body = payload.config.agent
+    if body.kind == "voice" and body.voice_provider != "bolna":
+        _check_voice_model(body.model)
+    data = body.model_dump(exclude={"transfer_number", "name"})
+    agent = Agent(
+        agency_id=user.agency_id,
+        client_id=payload.client_id,
+        name=(payload.name or body.name).strip(),
+        transfer_number=_transfer_number(body.transfer_number),
+        is_active=False,
+        **data,
+    )
+    db.add(agent)
+    db.flush()
+    for qa in payload.config.qa_pairs:
+        db.add(AgentQA(agent_id=agent.id, question=qa.question.strip(), answer=qa.answer.strip()))
+    seen_tools: set[str] = set()
+    for tool in payload.config.tools:
+        if tool.name in seen_tools:
+            continue
+        seen_tools.add(tool.name)
+        db.add(AgentTool(
+            agent_id=agent.id,
+            type=tool.type,
+            name=tool.name,
+            description=tool.description,
+            url=tool.url,
+            http_method=tool.http_method,
+            prompt_instructions=tool.prompt_instructions,
+            body_params=tool.body_params,
+            query_params=tool.query_params,
+            timeout_seconds=tool.timeout_seconds,
+            transport=tool.transport,
+            enabled=tool.enabled,
+            enabled_tools=tool.enabled_tools,
+        ))
+    db.commit()
+    return _agent(db, user, agent.id)
+
+
+@router.get("/{agent_id}/export", response_model=AgentConfigExport)
+def export_agent_config(agent_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Export an agent's portable definition as a versioned config bundle (secrets excluded)."""
+    agent = _agent(db, user, agent_id)
+    qa_rows = db.scalars(select(AgentQA).where(AgentQA.agent_id == agent.id).order_by(AgentQA.created_at)).all()
+    tool_rows = db.scalars(select(AgentTool).where(AgentTool.agent_id == agent.id).order_by(AgentTool.created_at)).all()
+    return AgentConfigExport(
+        schema_version="1.0",
+        exported_at=now_utc(),
+        agent=AgentConfigBody.model_validate(agent, from_attributes=True),
+        qa_pairs=[AgentConfigQAExport(question=row.question, answer=row.answer) for row in qa_rows],
+        tools=[
+            AgentConfigToolExport(
+                type="mcp" if row.type == "mcp" else "http",
+                name=row.name,
+                description=row.description,
+                url=row.url,
+                http_method=row.http_method,
+                prompt_instructions=row.prompt_instructions,
+                body_params=list(row.body_params or []),
+                query_params=list(row.query_params or []),
+                timeout_seconds=row.timeout_seconds,
+                transport=row.transport,
+                enabled=row.enabled,
+                enabled_tools=list(row.enabled_tools) if row.enabled_tools is not None else None,
+                has_headers=bool(row.encrypted_headers),
+            )
+            for row in tool_rows
+        ],
+    )
 
 
 @router.get("/{agent_id}", response_model=AgentOut)
@@ -159,7 +240,8 @@ async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = 
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if agent.kind == "voice" and "model" in values:
+    effective_voice_provider = values.get("voice_provider", agent.voice_provider)
+    if agent.kind == "voice" and effective_voice_provider != "bolna" and "model" in values:
         _check_voice_model(values["model"])
     if "transfer_number" in values:
         values["transfer_number"] = _transfer_number(values["transfer_number"])
@@ -170,7 +252,7 @@ async def update_agent(agent_id: uuid.UUID, payload: AgentUpdate, db: Session = 
     for key, value in values.items():
         setattr(agent, key, value)
     db.commit()
-    if agent.kind == "voice" and phone_calls.AGENT_LINE_FIELDS & values.keys():
+    if agent.kind == "voice" and agent.voice_provider != "bolna" and phone_calls.AGENT_LINE_FIELDS & values.keys():
         # Written into ElevenLabs a moment later: the save does not wait on it.
         phone_calls.refresh_lines_soon(db, agent_id=agent.id)
     return _agent(db, user, agent_id)
@@ -219,6 +301,8 @@ def _document_out(doc: KnowledgeDocument) -> dict:
     return {
         "id": doc.id,
         "filename": doc.filename,
+        "source_type": getattr(doc, "source_type", "file") or "file",
+        "source_url": getattr(doc, "source_url", None),
         "status": doc.status,
         "error_message": doc.error_message,
         "created_at": doc.created_at,
@@ -255,6 +339,18 @@ def list_documents(agent_id: uuid.UUID, db: Session = Depends(get_db), user: Use
     return [_document_out(doc) for doc in docs]
 
 
+TEXT_EXTENSIONS = {".txt", ".md", ".markdown", ".csv", ".json"}
+
+
+def _decode_text_bytes(data: bytes) -> str:
+    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
+        try:
+            return data.decode(encoding).strip()
+        except UnicodeDecodeError:
+            continue
+    return ""
+
+
 @router.post("/{agent_id}/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     agent_id: uuid.UUID,
@@ -265,6 +361,7 @@ async def upload_document(
 ):
     agent = _agent(db, user, agent_id)
     original_name = file.filename or "document.pdf"
+<<<<<<< HEAD
     lower_name = original_name.lower()
     if not lower_name.endswith(SUPPORTED_EXTENSIONS):
         raise HTTPException(
@@ -280,10 +377,18 @@ async def upload_document(
         )
         if not col:
             raise HTTPException(status_code=404, detail="Collection not found")
+=======
+    ext = Path(original_name).suffix.lower()
+    is_pdf = file.content_type == "application/pdf" or ext == ".pdf"
+    is_text = ext in TEXT_EXTENSIONS or (file.content_type or "").startswith("text/") or file.content_type == "application/json"
+    if not is_pdf and not is_text:
+        raise HTTPException(status_code=400, detail="Only PDF, TXT, Markdown, CSV, or JSON files are allowed")
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     data = await file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
         raise HTTPException(status_code=413, detail="The file exceeds the 20 MB limit")
 
+<<<<<<< HEAD
     safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.txt"
     document = KnowledgeDocument(
         agent_id=agent.id,
@@ -301,6 +406,25 @@ async def upload_document(
     except Exception:
         document.status = "error"
         document.error_message = "The document could not be processed. Check that the file is not damaged or protected."
+=======
+    safe_name = re.sub(r"[^\w. -]", "_", Path(original_name).name)[:220] or "document.pdf"
+    document = KnowledgeDocument(agent_id=agent.id, filename=safe_name, source_type="file", file_data=data, status="processed")
+    if is_pdf:
+        try:
+            reader = PdfReader(BytesIO(data))
+            document.extracted_text = "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
+            if not document.extracted_text:
+                document.status = "error"
+                document.error_message = "No extractable text was found in the PDF. It may be a scanned document."
+        except Exception:
+            document.status = "error"
+            document.error_message = "The PDF could not be processed. Check that the file is not damaged or protected."
+    else:
+        document.extracted_text = _decode_text_bytes(data)
+        if not document.extracted_text:
+            document.status = "error"
+            document.error_message = "No readable text was found in the uploaded file."
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     db.add(document)
     db.commit()
     db.refresh(document)
@@ -312,6 +436,82 @@ async def upload_document(
         except Exception:
             db.rollback()
         phone_calls.refresh_lines_soon(db, agent_id=agent.id)
+    return _document_out(document)
+
+
+@router.post("/{agent_id}/documents/url", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
+async def ingest_url_document(
+    agent_id: uuid.UUID,
+    payload: DocumentUrlIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Fetch a public web page and store its extracted text as a knowledge document."""
+    agent = _agent(db, user, agent_id)
+    try:
+        title, text = await fetch_url_text(payload.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    if not text:
+        raise HTTPException(status_code=422, detail="No readable text was found at that URL")
+    label = (payload.title or title).strip()[:220] or payload.url.strip()[:220]
+    document = KnowledgeDocument(
+        agent_id=agent.id,
+        filename=label,
+        source_type="url",
+        source_url=payload.url.strip(),
+        file_data=b"",
+        extracted_text=text,
+        status="processed",
+    )
+    db.add(document)
+    db.commit()
+    db.refresh(document)
+    try:
+        await embed_document_chunks(db, agent, document)
+    except Exception:
+        db.rollback()
+    phone_calls.refresh_lines_soon(db, agent_id=agent.id)
+    return _document_out(document)
+
+
+@router.post("/{agent_id}/documents/{document_id}/sync", response_model=DocumentOut)
+async def sync_url_document(
+    agent_id: uuid.UUID,
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Re-fetch a URL knowledge document and re-embed its chunks."""
+    agent = _agent(db, user, agent_id)
+    document = db.scalar(
+        select(KnowledgeDocument).where(KnowledgeDocument.id == document_id, KnowledgeDocument.agent_id == agent.id)
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if document.source_type != "url" or not document.source_url:
+        raise HTTPException(status_code=400, detail="Only URL documents can be synced")
+    try:
+        _, text = await fetch_url_text(document.source_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not text:
+        raise HTTPException(status_code=422, detail="No readable text was found at that URL")
+    document.extracted_text = text
+    document.status = "processed"
+    document.error_message = None
+    db.commit()
+    db.refresh(document)
+    try:
+        await embed_document_chunks(db, agent, document)
+    except Exception:
+        db.rollback()
+    phone_calls.refresh_lines_soon(db, agent_id=agent.id)
     return _document_out(document)
 
 

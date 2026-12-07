@@ -9,4 +9,6 @@ var p=null;try{p=localStorage.getItem('renoai.theme')}catch(e){}
 if(p!=='system'&&p!=='light'&&p!=='dark'){var m=document.cookie.match(/(?:^|;\\s*)renoai\\.theme=(system|light|dark)/);p=m?m[1]:'dark'}
 if(p==='system'){p=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
 document.documentElement.setAttribute('data-theme',p);
+var g='medium';try{var sg=localStorage.getItem('reno.glow');if(sg==='off'||sg==='subtle'||sg==='medium'||sg==='strong')g=sg}catch(e){}
+document.documentElement.setAttribute('data-glow',g);
 }catch(e){}})();`;

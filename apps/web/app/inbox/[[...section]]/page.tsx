@@ -9,6 +9,7 @@ import { MediaPanel } from "@/components/media-panel";
 import { DeliveryTicks } from "@/components/delivery-ticks";
 import { RichText } from "@/components/rich-text";
 import { GrowingTextarea } from "@/components/growing-textarea";
+import { InboxCopilotBar } from "@/components/inbox-copilot";
 import { MessageButtons } from "@/components/message-buttons";
 import { QuotedSnippet, ReactionBadge } from "@/components/message-gestures";
 import { ListRowsSkeleton } from "@/components/skeleton";
@@ -320,6 +321,16 @@ export default function InboxPage() {
             </div>
             {operable ? <>
               <PhonePauseNotice conversation={selected} onKeepManual={() => toggleMode("human")} /><SocialReplyNotice conversation={selected} blocked={policy.blocked} humanOnly={policy.humanOnly} />
+              <InboxCopilotBar
+                conversationId={selected.id}
+                disabled={!policy.canReply || busy}
+                onAcceptDraft={(text) => {
+                  if (composerRef.current) {
+                    composerRef.current.value = text;
+                    composerRef.current.focus();
+                  }
+                }}
+              />
               {pendingFile && <PendingAttachment file={pendingFile} onCancel={() => setPendingFile(null)} />}
               <form className="inbox-composer" onSubmit={reply}>
                 <AttachButton onFile={setPendingFile} disabled={!policy.canAttach || busy} title={t("chat.attachFile")} />

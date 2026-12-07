@@ -24,11 +24,15 @@ from ..services.attachments import (
 )
 from ..services.tools import run_completion
 from ..services.capture import apply_captures, build_capture_spec, capture_context, field_definitions
+from ..services.guardrails import check_input, sanitize_output
+from ..services.memory import memory_context
+from ..services.orchestration import build_delegate_specs
 from ..services.follow_ups import after_agent_reply
 from ..services.resolution import build_resolution_spec, resolution_prompt
 from ..services.media_library import build_media_spec, media_prompt
 from ..services.knowledge import contact_context, build_system_prompt, llm_turns, retrieve_knowledge
 from ..services.providers import resolve_agent_credentials
+from ..services.quotas import get_quota_status
 from ..services.usage import record_usage
 from ..services.notifications import notify_needs_human
 from ..services.whatsapp_inbound import InboundMessage, resolve_inbound_content
@@ -287,8 +291,19 @@ async def _widget_ai_reply(db: Session, agent: Agent, conversation: Conversation
     credentials = resolve_agent_credentials(db, agent)
     if not agent.is_active or not credentials or not agent.model.strip():
         return None
+    if not get_quota_status(db, agent.agency_id)["within_quota"]:
+        return None
 
-    knowledge = await retrieve_knowledge(db, agent, query)
+    decision = check_input(query, agent.guardrails_config, agent.prompt_language)
+    if not decision.allowed:
+        refusal = decision.refusal or ""
+        conversation.updated_at = now_utc()
+        reply = Message(conversation_id=conversation.id, role="assistant", content=refusal, sources=[], tool_calls=[], sender_type="ai", sender_name=agent.name)
+        db.add(reply)
+        db.commit()
+        return refusal
+
+    knowledge = await retrieve_knowledge(db, agent, decision.cleaned_text)
     db.refresh(conversation)
     history = db.scalars(
         exchanged_only(select(Message).where(Message.conversation_id == conversation.id))
@@ -311,16 +326,23 @@ async def _widget_ai_reply(db: Session, agent: Agent, conversation: Conversation
     media_spec = build_media_spec(db, agent)
     if media_spec:
         system_content += "\n\n" + media_prompt(agent)
+    mem_block = memory_context(db, agent, conversation.contact_id)
+    if mem_block:
+        system_content += "\n\n" + mem_block
+    delegate_specs = build_delegate_specs(db, agent)
+    turns = llm_turns(history, agent.prompt_language)
+    if turns and turns[-1].get("role") == "user" and decision.cleaned_text != query:
+        turns[-1]["content"] = decision.cleaned_text
     messages = [
         {"role": "system", "content": system_content},
-        *llm_turns(history, agent.prompt_language),
+        *turns,
     ]
     base_url, api_key = credentials
     try:
         completion = await run_completion(
             db, agent, base_url, api_key, messages,
             temperature=agent.temperature, max_tokens=agent.max_tokens,
-            extra_specs=[spec for spec in (capture_spec, resolution_spec, media_spec) if spec] or None,
+            extra_specs=[spec for spec in (capture_spec, resolution_spec, media_spec, *delegate_specs) if spec] or None,
         )
     except HTTPException:
         return None
@@ -330,7 +352,8 @@ async def _widget_ai_reply(db: Session, agent: Agent, conversation: Conversation
         conversation, agent, resolution_holder[-1] if resolution_holder else None, replied=bool(completion.text)
     )
     conversation.updated_at = now_utc()
-    reply = Message(conversation_id=conversation.id, role="assistant", content=completion.text, sources=knowledge.sources, tool_calls=completion.tool_calls, sender_type="ai", sender_name=agent.name)
+    safe_text, _ = sanitize_output(completion.text, agent.guardrails_config)
+    reply = Message(conversation_id=conversation.id, role="assistant", content=safe_text, sources=knowledge.sources, tool_calls=completion.tool_calls, sender_type="ai", sender_name=agent.name)
     db.add(reply)
     record_usage(db, agent.agency_id, agent.id, agent.provider, agent.model.strip(), completion, conversation=conversation, message=reply)
     if completion.attachments:
@@ -339,7 +362,7 @@ async def _widget_ai_reply(db: Session, agent: Agent, conversation: Conversation
         from ..services.tool_files import persist_reply_files
         persist_reply_files(db, conversation, agent, completion.attachments)
     db.commit()
-    return completion.text
+    return safe_text
 
 
 @router.post("/{public_id}/messages", response_model=WidgetReply, dependencies=[Depends(widget_rate_limit)])

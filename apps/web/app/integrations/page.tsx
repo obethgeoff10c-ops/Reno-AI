@@ -10,6 +10,16 @@ import { Modal, PageHead } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import type { BusinessIntegrationItem, OmnichannelConnectorItem, Provider } from "@/types";
 
+type HealthSummary = {
+  lines: { id: string; type: string; label: string; status: string; healthy: boolean }[];
+  total_lines: number;
+  healthy_lines: number;
+  dead_letter_count: number;
+  opted_out_contacts: number;
+};
+
+type DeadLetterItem = { id: string; channel_type: string; last_error: string | null; attempts: number };
+
 export default function IntegrationsPage() {
   const { t } = useLanguage();
   const toast = useToast();

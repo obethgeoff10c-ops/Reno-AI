@@ -3333,3 +3333,536 @@ textarea[data-overflow="true"]::-webkit-scrollbar-thumb { border-radius: 8px; ba
 .usage-track { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .usage-fill { height: 100%; border-radius: 3px; background: var(--accent); transition: width .4s ease; }
 .usage-count { text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PREMIUM UI SYSTEM — Reno AI visual upgrade
+   Glassmorphism, glow utilities, enhanced sidebar, animated components
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Accent palette overrides (set by accent-customizer.ts) ─────────────── */
+/* When the user picks a custom accent, JS sets --accent-override-* on <html>  */
+:root[data-accent] {
+  --accent: var(--accent-override, var(--accent));
+  --accent-hover: var(--accent-override-hover, var(--accent-hover));
+  --accent-text: var(--accent-override-text, var(--accent-text));
+  --accent-soft: var(--accent-override-soft, var(--accent-soft));
+  --accent-line: var(--accent-override-line, var(--accent-line));
+  --accent-rgb: var(--accent-override-rgb, var(--accent-rgb));
+}
+
+/* ─── Glow intensity (data-glow on <html>) ───────────────────────────────── */
+:root { --glow-k: 0; }
+:root[data-glow="subtle"] { --glow-k: 0.5; }
+:root[data-glow="medium"] { --glow-k: 1; }
+:root[data-glow="strong"] { --glow-k: 1.8; }
+
+/* ─── Glassmorphism utilities ────────────────────────────────────────────── */
+.glass {
+  background: rgba(var(--surface-rgb), 0.72);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid var(--line);
+}
+.glass-dark {
+  background: rgba(var(--canvas-rgb), 0.65);
+  backdrop-filter: blur(16px) saturate(1.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  border: 1px solid var(--line);
+}
+
+/* ─── Glow utilities (respect --glow-k) ─────────────────────────────────── */
+.glow-accent {
+  box-shadow: 0 0 0 1px var(--accent-line),
+              0 4px 24px rgba(var(--accent-rgb), calc(0.22 * var(--glow-k)));
+}
+.glow-accent-sm {
+  box-shadow: 0 0 0 1px var(--accent-line),
+              0 2px 12px rgba(var(--accent-rgb), calc(0.18 * var(--glow-k)));
+}
+.glow-green {
+  box-shadow: 0 0 0 1px var(--green-line),
+              0 4px 20px rgba(var(--green-rgb), calc(0.22 * var(--glow-k)));
+}
+
+/* ─── 3D card hover tilt (CSS-only, no JS) ───────────────────────────────── */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tilt-card {
+    transition: transform 220ms var(--ease), box-shadow 220ms var(--ease);
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .tilt-card:hover {
+    transform: perspective(600px) rotateX(2deg) rotateY(-2deg) translateY(-2px);
+    box-shadow: 0 12px 36px rgba(var(--shadow-rgb), calc(0.14 * var(--shadow-k))),
+                0 0 0 1px var(--accent-line);
+  }
+}
+
+/* ─── Premium sidebar enhancements (dark theme) ──────────────────────────── */
+:root[data-theme="dark"] .sidebar {
+  background: rgba(var(--canvas-rgb), 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right-color: rgba(255,255,255,0.06);
+}
+:root[data-theme="dark"] .sidebar nav a.active {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.06),
+              0 0 12px rgba(var(--accent-rgb), calc(0.14 * var(--glow-k)));
+  color: var(--ink);
+}
+:root[data-theme="dark"] .sidebar nav a.active svg {
+  color: var(--accent-text);
+  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), calc(0.4 * var(--glow-k))));
+}
+:root[data-theme="dark"] .sidebar nav a:hover {
+  background: rgba(var(--accent-rgb), 0.07);
+}
+
+/* ─── Premium metric cards ───────────────────────────────────────────────── */
+:root[data-theme="dark"] .metric-card {
+  background: linear-gradient(145deg, var(--surface) 0%, var(--surface-2) 100%);
+  border-color: var(--line);
+  transition: transform 200ms var(--ease), border-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root[data-theme="dark"] .metric-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-line);
+    box-shadow: 0 8px 28px rgba(var(--shadow-rgb), 0.25),
+                0 0 0 1px var(--accent-line),
+                0 0 20px rgba(var(--accent-rgb), calc(0.1 * var(--glow-k)));
+  }
+}
+:root[data-theme="dark"] .metric-icon {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), calc(0.2 * var(--glow-k)));
+}
+
+/* ─── Premium panels ─────────────────────────────────────────────────────── */
+:root[data-theme="dark"] .panel {
+  background: linear-gradient(160deg, var(--surface) 0%, rgba(var(--canvas-rgb), 0.9) 100%);
+  border-color: rgba(255,255,255,0.065);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.15);
+}
+:root[data-theme="dark"] .panel-head {
+  border-bottom-color: rgba(255,255,255,0.055);
+}
+
+/* ─── Premium buttons ────────────────────────────────────────────────────── */
+:root[data-theme="dark"] .button.primary {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.12) inset,
+              0 4px 16px rgba(var(--accent-rgb), calc(0.3 * var(--glow-k)));
+  border-color: transparent;
+}
+:root[data-theme="dark"] .button.primary:hover:not(:disabled) {
+  box-shadow: 0 1px 0 rgba(255,255,255,0.15) inset,
+              0 6px 24px rgba(var(--accent-rgb), calc(0.4 * var(--glow-k)));
+  transform: translateY(-1px);
+}
+
+/* ─── Premium data table ─────────────────────────────────────────────────── */
+:root[data-theme="dark"] .table-shell {
+  border-color: rgba(255,255,255,0.07);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+:root[data-theme="dark"] .data-table th {
+  background: rgba(var(--canvas-rgb), 0.6);
+  border-bottom-color: rgba(255,255,255,0.07);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+:root[data-theme="dark"] .data-table tbody tr:hover {
+  background: rgba(var(--accent-rgb), 0.05);
+}
+:root[data-theme="dark"] .data-table tbody tr {
+  transition: background 120ms;
+}
+
+/* ─── Status badge glow ──────────────────────────────────────────────────── */
+:root[data-theme="dark"] .status-badge.active {
+  box-shadow: 0 0 0 2px rgba(var(--green-rgb), calc(0.25 * var(--glow-k)));
+}
+
+/* ─── Quick action card — premium hover ──────────────────────────────────── */
+:root[data-theme="dark"] .quick-action-card {
+  background: var(--surface-2);
+  border-color: rgba(255,255,255,0.065);
+  transition: transform 180ms var(--ease), border-color 180ms var(--ease),
+              box-shadow 180ms var(--ease), background 180ms var(--ease);
+}
+:root[data-theme="dark"] .quick-action-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-line);
+  background: rgba(var(--accent-rgb), 0.08);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25),
+              0 0 0 1px var(--accent-line),
+              0 0 16px rgba(var(--accent-rgb), calc(0.12 * var(--glow-k)));
+}
+
+/* ─── Voice Agent animated waveform ──────────────────────────────────────── */
+.voice-waveform {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+}
+.voice-waveform .bar {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  min-height: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), calc(0.4 * var(--glow-k)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-waveform.active .bar {
+    animation: waveform-bounce 1.2s ease-in-out infinite;
+  }
+  .voice-waveform.active .bar:nth-child(2) { animation-delay: .1s; }
+  .voice-waveform.active .bar:nth-child(3) { animation-delay: .2s; }
+  .voice-waveform.active .bar:nth-child(4) { animation-delay: .08s; }
+  .voice-waveform.active .bar:nth-child(5) { animation-delay: .18s; }
+  .voice-waveform.active .bar:nth-child(6) { animation-delay: .05s; }
+  .voice-waveform.active .bar:nth-child(7) { animation-delay: .15s; }
+}
+@keyframes waveform-bounce {
+  0%, 100% { height: 6px; opacity: 0.5; }
+  50% { height: 24px; opacity: 1; }
+}
+
+/* Glowing orb for voice agent hero ─── */
+.voice-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(var(--accent-rgb), 0.9), rgba(var(--accent-rgb), 0.4));
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3),
+              0 0 32px rgba(var(--accent-rgb), calc(0.4 * var(--glow-k))),
+              0 0 64px rgba(var(--accent-rgb), calc(0.15 * var(--glow-k)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-orb {
+    animation: orb-breathe 3s ease-in-out infinite;
+  }
+  .voice-orb.calling {
+    animation: orb-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3), 0 0 32px rgba(var(--accent-rgb), calc(0.4 * var(--glow-k))), 0 0 64px rgba(var(--accent-rgb), calc(0.15 * var(--glow-k))); }
+  50% { transform: scale(1.04); box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.2), 0 0 48px rgba(var(--accent-rgb), calc(0.5 * var(--glow-k))), 0 0 96px rgba(var(--accent-rgb), calc(0.2 * var(--glow-k))); }
+}
+@keyframes orb-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+/* ─── Accent customizer panel ────────────────────────────────────────────── */
+.accent-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 20px;
+  gap: 20px;
+  overflow-y: auto;
+  background: rgba(var(--surface-rgb), 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-left: 1px solid var(--line);
+  box-shadow: -20px 0 60px rgba(var(--shadow-rgb), calc(0.18 * var(--shadow-k)));
+  transform: translateX(100%);
+  transition: transform 280ms var(--ease);
+}
+.accent-panel.open {
+  transform: translateX(0);
+}
+.accent-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 799;
+  background: rgba(var(--shadow-rgb), calc(0.3 * var(--shadow-k)));
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms;
+}
+.accent-panel-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.accent-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.accent-panel-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.accent-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  margin-bottom: 10px;
+}
+.accent-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.accent-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms;
+  font-size: 11px;
+  color: var(--muted);
+}
+.accent-preset-btn:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.accent-preset-btn.active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.accent-preset-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}
+.accent-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.accent-hex-row input[type="color"] {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.accent-hex-row input[type="text"] {
+  flex: 1;
+  height: 36px;
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.glow-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.glow-btn {
+  flex: 1;
+  min-width: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms, color 160ms;
+}
+.glow-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+.glow-btn.active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.accent-reset-btn {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--red-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--red-text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 160ms;
+}
+.accent-reset-btn:hover { background: var(--red-soft); }
+
+/* ─── Appearance button in sidebar ──────────────────────────────────────── */
+.appearance-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  width: 100%;
+  transition: color 150ms, background 150ms, border-color 150ms;
+}
+.appearance-btn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.appearance-btn .appearance-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.4);
+}
+
+/* ─── Agent kind badge (voice) ───────────────────────────────────────────── */
+:root[data-theme="dark"] .kind-badge {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), calc(0.15 * var(--glow-k)));
+}
+
+/* ─── Agent avatar in list ───────────────────────────────────────────────── */
+:root[data-theme="dark"] .agent-avatar {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* ─── Page head gradient eyebrow ─────────────────────────────────────────── */
+:root[data-theme="dark"] .page-eyebrow {
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ─── Section form-section card in dark ──────────────────────────────────── */
+:root[data-theme="dark"] .form-section {
+  border-color: rgba(255,255,255,0.065);
+  background: rgba(var(--canvas-rgb), 0.4);
+}
+
+/* ─── Smooth fade-in for page content ────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .page > * { animation: fade-up 320ms var(--ease) both; }
+  .page > *:nth-child(2) { animation-delay: 40ms; }
+  .page > *:nth-child(3) { animation-delay: 80ms; }
+  .page > *:nth-child(4) { animation-delay: 120ms; }
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── Smooth input focus ring ────────────────────────────────────────────── */
+:root[data-theme="dark"] input:focus,
+:root[data-theme="dark"] textarea:focus,
+:root[data-theme="dark"] select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+  outline: none;
+}
+
+/* ─── Bolna-specific: provider card selection ────────────────────────────── */
+.provider-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.provider-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms, box-shadow 160ms, transform 160ms;
+}
+.provider-card:hover {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+.provider-card.selected {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-line),
+              0 4px 16px rgba(var(--accent-rgb), calc(0.15 * var(--glow-k)));
+}
+.provider-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  display: grid;
+  place-items: center;
+  color: var(--accent-text);
+}
+.provider-card.selected .provider-card-icon {
+  background: rgba(var(--accent-rgb), 0.2);
+}
+.provider-card strong { font-size: 13px; font-weight: 600; color: var(--ink); }
+.provider-card p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.4; }
+
+
+/* ─── Collapsed sidebar appearance button ────────────────────────────────── */
+.sidebar-collapsed .appearance-btn {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+/* ─── Settings & key configured cards in dark mode ───────────────────────── */
+:root[data-theme="dark"] .settings-section {
+  background: rgba(var(--surface-rgb), 0.55);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  padding: 20px 24px;
+}
+:root[data-theme="dark"] .key-configured {
+  border-color: var(--green-line);
+  background: rgba(var(--green-rgb), 0.06);
+  box-shadow: 0 0 16px rgba(var(--green-rgb), calc(0.10 * var(--glow-k)));
+}
+
+/* ─── Modal glassmorphism in dark mode ───────────────────────────────────── */
+:root[data-theme="dark"] .modal {
+  background: rgba(var(--surface-rgb), 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+}
+
+/* ─── Compact row & document row hover ───────────────────────────────────── */
+:root[data-theme="dark"] .compact-row:hover,
+:root[data-theme="dark"] .document-row:hover {
+  background: rgba(var(--accent-rgb), 0.05);
+}

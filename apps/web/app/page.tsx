@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, BarChart3, Bot, Check, Cpu, Inbox, MessagesSquare, Plug, Plus, UserRound, X } from "lucide-react";
+import { ArrowRight, BarChart3, Bot, Check, Cpu, Inbox, MessagesSquare, Phone, Plug, Plus, UserRound, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLanguage } from "@/lib/i18n";
 import { businessLabel, useIndustries } from "@/lib/industries";
@@ -78,10 +78,10 @@ export default function HomePage() {
         </Link>
       </section>
       <section className="metrics-grid">
-        <article className="metric-card"><div className="metric-card-head"><small>{t("home.metrics.agents")}</small><span className={`live-dot${activeAgents > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (agents.length || data?.agents || "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.agentsActive", { count: activeAgents })}</p></article>
-        <article className="metric-card"><div className="metric-card-head"><small>{t("home.metrics.conversations")}</small><span className="live-dot accent" aria-hidden="true" /></div><strong>{loadedCore ? conversations.length.toLocaleString(locale) : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.conversationsCaption")}</p></article>
-        <article className="metric-card"><div className="metric-card-head"><small>{t("home.metrics.clients")}</small><span className={`live-dot${activeClients > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (data?.clients ?? "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.clientsActive", { count: activeClients })}</p></article>
-        <article className="metric-card"><div className="metric-card-head"><small>{t("home.metrics.channels")}</small><span className={`live-dot${connectedChannels > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (data?.channels ?? "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.channelsConnected", { count: connectedChannels })}</p></article>
+        <article className="metric-card tilt-card"><div className="metric-card-head"><small>{t("home.metrics.agents")}</small><span className={`live-dot${activeAgents > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (agents.length || data?.agents || "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.agentsActive", { count: activeAgents })}</p></article>
+        <article className="metric-card tilt-card"><div className="metric-card-head"><small>{t("home.metrics.conversations")}</small><span className="live-dot accent" aria-hidden="true" /></div><strong>{loadedCore ? conversations.length.toLocaleString(locale) : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.conversationsCaption")}</p></article>
+        <article className="metric-card tilt-card"><div className="metric-card-head"><small>{t("home.metrics.clients")}</small><span className={`live-dot${activeClients > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (data?.clients ?? "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.clientsActive", { count: activeClients })}</p></article>
+        <article className="metric-card tilt-card"><div className="metric-card-head"><small>{t("home.metrics.channels")}</small><span className={`live-dot${connectedChannels > 0 ? "" : " idle"}`} aria-hidden="true" /></div><strong>{loadedCore ? (data?.channels ?? "—") : <Skeleton className="sk-line" style={{ width: 52, height: 28 }} />}</strong><p>{t("home.metrics.channelsConnected", { count: connectedChannels })}</p></article>
       </section>
       <section className="dashboard-row">
         <div className="panel trend-panel">
@@ -112,7 +112,7 @@ export default function HomePage() {
       </section>
       <section className="panel">
         <div className="panel-head"><div><h3>{t("home.recentAgents.title")}</h3><p>{t("home.recentAgents.subtitle")}</p></div><Link href="/agents" className="text-link">{t("home.recentAgents.viewAll")} <ArrowRight size={16} strokeWidth={1.5} /></Link></div>
-        {!loadedCore ? <ListRowsSkeleton rows={4} /> : agents.length ? <div className="compact-list">{agents.slice(0, 5).map((agent) => <Link href={`/agents/${agent.id}`} key={agent.id} className="compact-row"><span className="agent-avatar"><Bot size={16} strokeWidth={1.5} /></span><div><strong>{agent.name}</strong><small>{agent.client.name}{businessLabel(catalog, agent.client, lang) ? ` · ${businessLabel(catalog, agent.client, lang)}` : ""}</small></div><StatusBadge active={agent.is_active} /><ArrowRight size={16} strokeWidth={1.5} /></Link>)}</div> : <div className="inline-empty"><Bot size={20} strokeWidth={1.5} /><div><strong>{t("home.recentAgents.emptyTitle")}</strong><span>{t("home.recentAgents.emptyDesc")}</span></div></div>}
+        {!loadedCore ? <ListRowsSkeleton rows={4} /> : agents.length ? <div className="compact-list">{agents.slice(0, 5).map((agent) => <Link href={`/agents/${agent.id}`} key={agent.id} className="compact-row"><span className="agent-avatar">{agent.kind === "voice" ? <Phone size={16} strokeWidth={1.5} /> : <Bot size={16} strokeWidth={1.5} />}</span><div><strong>{agent.name}</strong><small>{agent.client.name}{businessLabel(catalog, agent.client, lang) ? ` · ${businessLabel(catalog, agent.client, lang)}` : ""}</small></div><StatusBadge active={agent.is_active} /><ArrowRight size={16} strokeWidth={1.5} /></Link>)}</div> : <div className="inline-empty"><Bot size={20} strokeWidth={1.5} /><div><strong>{t("home.recentAgents.emptyTitle")}</strong><span>{t("home.recentAgents.emptyDesc")}</span></div></div>}
       </section>
     </div>
   );

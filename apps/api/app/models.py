@@ -277,6 +277,8 @@ class Agent(Base):
     greeting: Mapped[str] = mapped_column(Text, default="", server_default="")
     transfer_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     transfer_when: Mapped[str] = mapped_column(Text, default="", server_default="")
+    voice_provider: Mapped[str] = mapped_column(String(20), default="elevenlabs", server_default="elevenlabs")
+    guardrails_config: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
@@ -513,6 +515,99 @@ class PhoneCall(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class BolnaAgent(Base):
+    """Bolna AI voice agent linked to a Reno AI agent."""
+
+    __tablename__ = "bolna_agents"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), unique=True, index=True)
+    bolna_agent_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    name: Mapped[str] = mapped_column(String(180))
+    language: Mapped[str] = mapped_column(String(20), default="tanglish", server_default="tanglish")
+    stt_provider: Mapped[str] = mapped_column(String(80), default="sarvam", server_default="sarvam")
+    stt_model: Mapped[str] = mapped_column(String(80), default="saaras:v4", server_default="saaras:v4")
+    tts_provider: Mapped[str] = mapped_column(String(80), default="sarvam", server_default="sarvam")
+    tts_model: Mapped[str] = mapped_column(String(80), default="bulbul:v3", server_default="bulbul:v3")
+    tts_voice: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    llm_provider: Mapped[str] = mapped_column(String(80), default="openai", server_default="openai")
+    llm_model: Mapped[str] = mapped_column(String(180), default="gpt-4.1-mini", server_default="gpt-4.1-mini")
+    temperature: Mapped[float] = mapped_column(Float, default=0.3, server_default="0.3")
+    max_tokens: Mapped[int] = mapped_column(Integer, default=400, server_default="400")
+    welcome_message: Mapped[str] = mapped_column(Text, default="", server_default="")
+    inbound_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    inbound_phone_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    business_hours: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    call_timeout_seconds: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
+    transfer_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    transfer_message: Mapped[str] = mapped_column(
+        Text, default="Oru nimisham, ungala namma team kitta connect panren.", server_default="Oru nimisham, ungala namma team kitta connect panren."
+    )
+    telephony_provider: Mapped[str] = mapped_column(String(30), default="vobiz", server_default="vobiz")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class BolnaCampaign(Base):
+    """Outbound calling campaign for a Bolna agent."""
+
+    __tablename__ = "bolna_campaigns"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    bolna_agent_db_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bolna_agents.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    total_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    success_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    calling_hours_start: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    calling_hours_end: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    from_phone_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class BolnaCall(Base):
+    """One inbound or outbound call handled by Bolna."""
+
+    __tablename__ = "bolna_calls"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    bolna_agent_db_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bolna_agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    bolna_call_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    direction: Mapped[str] = mapped_column(String(10))
+    caller_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    customer_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    call_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="initiated", server_default="initiated")
+    transfer_occurred: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bolna_campaigns.id", ondelete="SET NULL"), nullable=True, index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BolnaCampaignCall(Base):
+    """Individual recipient row in a Bolna outbound campaign."""
+
+    __tablename__ = "bolna_campaign_calls"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    campaign_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bolna_campaigns.id", ondelete="CASCADE"), index=True)
+    customer_number: Mapped[str] = mapped_column(String(32))
+    customer_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    call_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    bolna_call_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class TemplateWebhook(Base):
     """An address another system posts to so an approved template goes out on
     one WhatsApp API number. The number and the template are fixed here; the
@@ -609,6 +704,10 @@ class KnowledgeDocument(Base):
     extracted_text: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(30), default="processed")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_type: Mapped[str] = mapped_column(String(20), default="file", server_default="file")
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
     agent: Mapped[Agent] = relationship(back_populates="documents")
@@ -751,12 +850,20 @@ class Contact(Base):
     # WhatsApp's own block list, as [{"channel_id", "user"}], so it can be
     # lifted from the same numbers. Null while the block is only internal.
     whatsapp_blocks: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+<<<<<<< HEAD
     lead_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     lifecycle_stage: Mapped[str] = mapped_column(String(40), default="lead", server_default="lead")
     segment: Mapped[str] = mapped_column(String(80), default="", server_default="")
     company_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("crm_companies.id", ondelete="SET NULL"), nullable=True
     )
+=======
+    consent_status: Mapped[str] = mapped_column(String(20), default="unknown", server_default="unknown")
+    consent_source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pipeline_stage: Mapped[str] = mapped_column(String(30), default="new", server_default="new")
+    lead_score: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
@@ -1379,13 +1486,21 @@ class SocialHistoryImport(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
+<<<<<<< HEAD
 class AgentVersion(Base):
     """Immutable snapshot of an agent's configuration for version history and rollback."""
 
+=======
+# ── Phase 2: Governance, Versioning, Evals, Audit ─────────────────────────────
+
+
+class AgentVersion(Base):
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     __tablename__ = "agent_versions"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
     agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+<<<<<<< HEAD
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
     version_number: Mapped[int] = mapped_column(Integer)
     snapshot: Mapped[dict] = mapped_column(JSON)
@@ -1409,10 +1524,73 @@ class AgentMemory(Base):
     kind: Mapped[str] = mapped_column(String(20), default="fact", server_default="fact")
     content: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+=======
+    version_number: Mapped[int] = mapped_column(Integer)
+    environment: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgentEvalCase(Base):
+    __tablename__ = "agent_eval_cases"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    expected_answer: Mapped[str] = mapped_column(Text)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgentEvalRun(Base):
+    __tablename__ = "agent_eval_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    total_cases: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    passed_cases: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    avg_score: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    results: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    user_email: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    resource_type: Mapped[str] = mapped_column(String(60), index=True)
+    resource_id: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ── Phase 3: Memory, Delegation, Workflows ────────────────────────────────────
+
+
+class AgentMemory(Base):
+    __tablename__ = "agent_memories"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), nullable=True, index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="CASCADE"), nullable=True, index=True)
+    key: Mapped[str] = mapped_column(String(120))
+    value: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
+<<<<<<< HEAD
 class KnowledgeCollection(Base):
     """Named collection grouping documents within an agent's knowledge base."""
 
@@ -1615,6 +1793,31 @@ class WorkflowVersion(Base):
     agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"))
     version: Mapped[int] = mapped_column(Integer)
     graph: Mapped[dict] = mapped_column(JSON)
+=======
+class AgentDelegate(Base):
+    __tablename__ = "agent_delegates"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    target_agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class Workflow(Base):
+    __tablename__ = "workflows"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    trigger_type: Mapped[str] = mapped_column(String(30), default="manual", server_default="manual")
+    trigger_config: Mapped[dict] = mapped_column(JSON, default=dict)
+    steps: Mapped[list] = mapped_column(JSON, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
@@ -1622,6 +1825,7 @@ class WorkflowRun(Base):
     __tablename__ = "workflow_runs"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+<<<<<<< HEAD
     workflow_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("automation_workflows.id", ondelete="CASCADE"), index=True
     )
@@ -1649,10 +1853,18 @@ class BusinessIntegration(Base):
     account_label: Mapped[str] = mapped_column(String(180), default="", server_default="")
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+=======
+    workflow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="running", server_default="running", index=True)
+    current_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    context: Mapped[dict] = mapped_column(JSON, default=dict)
+    step_logs: Mapped[list] = mapped_column(JSON, default=list)
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
 
+<<<<<<< HEAD
 class IntegrationSyncLog(Base):
     __tablename__ = "integration_sync_logs"
 
@@ -2005,3 +2217,314 @@ class ErrorLog(Base):
     message: Mapped[str] = mapped_column(Text)
     stack_trace: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+=======
+# ── Phase 4: Feedback & Quotas ────────────────────────────────────────────────
+
+
+class AgentFeedback(Base):
+    __tablename__ = "agent_feedback"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True)
+    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
+    rating: Mapped[str] = mapped_column(String(10))
+    comment: Mapped[str] = mapped_column(Text, default="", server_default="")
+    suggested_question: Mapped[str] = mapped_column(Text, default="", server_default="")
+    suggested_answer: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgencyQuota(Base):
+    __tablename__ = "agency_quotas"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), unique=True, index=True)
+    plan_name: Mapped[str] = mapped_column(String(40), default="starter", server_default="starter")
+    monthly_token_limit: Mapped[int] = mapped_column(Integer, default=1_000_000, server_default="1000000")
+    monthly_cost_limit_usd: Mapped[float] = mapped_column(Float, default=50.0, server_default="50")
+    enforce_limit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+# ── Phase 5: Consent & Outbound Queue ─────────────────────────────────────────
+
+
+class ConsentEvent(Base):
+    __tablename__ = "consent_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class OutboundQueueItem(Base):
+    __tablename__ = "outbound_queue"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    channel_type: Mapped[str] = mapped_column(String(30))
+    channel_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ── Phase 6: Bookings ─────────────────────────────────────────────────────────
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    service_name: Mapped[str] = mapped_column(String(180))
+    customer_name: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    timezone: Mapped[str] = mapped_column(String(80), default="UTC", server_default="UTC")
+    status: Mapped[str] = mapped_column(String(20), default="confirmed", server_default="confirmed", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ── Phase 7: Client Snapshots & Reseller Billing ──────────────────────────────
+
+
+class ClientSnapshot(Base):
+    __tablename__ = "client_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    source_client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="SET NULL"), nullable=True)
+    name: Mapped[str] = mapped_column(String(180))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class ClientBillingPlan(Base):
+    __tablename__ = "client_billing_plans"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), unique=True, index=True)
+    plan_name: Mapped[str] = mapped_column(String(60), default="standard", server_default="standard")
+    markup_pct: Mapped[float] = mapped_column(Float, default=30.0, server_default="30")
+    monthly_spend_cap_usd: Mapped[float] = mapped_column(Float, default=100.0, server_default="100")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+# ── Phase 8: Intelligence, Gaps, Freshness, Simulation, Cost Control ──────────
+
+
+class ConversationInsight(Base):
+    __tablename__ = "conversation_insights"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), unique=True, index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    intent: Mapped[str] = mapped_column(String(80), default="general", server_default="general", index=True)
+    topics: Mapped[list] = mapped_column(JSON, default=list)
+    sentiment: Mapped[str] = mapped_column(String(20), default="neutral", server_default="neutral", index=True)
+    sentiment_score: Mapped[float] = mapped_column(Float, default=0.5, server_default="0.5")
+    qa_score: Mapped[float] = mapped_column(Float, default=80.0, server_default="80")
+    auto_tags: Mapped[list] = mapped_column(JSON, default=list)
+    analyzed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class KnowledgeGap(Base):
+    __tablename__ = "knowledge_gaps"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True)
+    question: Mapped[str] = mapped_column(Text)
+    sources_searched: Mapped[list] = mapped_column(JSON, default=list)
+    suggested_question: Mapped[str] = mapped_column(Text, default="", server_default="")
+    suggested_answer: Mapped[str] = mapped_column(Text, default="", server_default="")
+    cluster_label: Mapped[str] = mapped_column(String(120), default="general", server_default="general")
+    status: Mapped[str] = mapped_column(String(20), default="open", server_default="open", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgentSimulation(Base):
+    __tablename__ = "agent_simulations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    persona: Mapped[str] = mapped_column(String(40), default="friendly", server_default="friendly")
+    turns: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    variant_a_prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    variant_b_prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    variant_a_model: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    variant_b_model: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    results: Mapped[dict] = mapped_column(JSON, default=dict)
+    winner: Mapped[str] = mapped_column(String(10), default="tie", server_default="tie")
+    created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CostPolicy(Base):
+    __tablename__ = "cost_policies"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), nullable=True, index=True)
+    daily_budget_usd: Mapped[float] = mapped_column(Float, default=10.0, server_default="10")
+    monthly_budget_usd: Mapped[float] = mapped_column(Float, default=100.0, server_default="100")
+    fallback_model: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    max_response_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    alert_threshold_pct: Mapped[int] = mapped_column(Integer, default=80, server_default="80")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+# ── Phase 9: Scale, Trust, Public API, Privacy, Abuse, Commerce ───────────────
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    key_prefix: Mapped[str] = mapped_column(String(20))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class OutboundWebhook(Base):
+    __tablename__ = "outbound_webhooks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    secret_enc: Mapped[str] = mapped_column(Text, default="", server_default="")
+    events: Mapped[list] = mapped_column(JSON, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class WebhookDelivery(Base):
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    webhook_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("outbound_webhooks.id", ondelete="CASCADE"), index=True)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    event_type: Mapped[str] = mapped_column(String(60), index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    response_body: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class PrivacyPolicy(Base):
+    __tablename__ = "privacy_policies"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), unique=True, index=True)
+    retention_days: Mapped[int] = mapped_column(Integer, default=365, server_default="365")
+    mask_pii_in_exports: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class AbuseEvent(Base):
+    __tablename__ = "abuse_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(40), index=True)
+    severity: Mapped[str] = mapped_column(String(20), default="medium", server_default="medium")
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CommerceOrder(Base):
+    __tablename__ = "commerce_orders"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True)
+    customer_name: Mapped[str] = mapped_column(String(180), default="", server_default="")
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    currency: Mapped[str] = mapped_column(String(10), default="INR", server_default="INR")
+    total_amount: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    payment_provider: Mapped[str] = mapped_column(String(30), default="upi", server_default="upi")
+    payment_link: Mapped[str] = mapped_column(String(2048), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(30), default="pending", server_default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ── Phase 12: Next-Level Visual Studio ────────────────────────────────────────
+
+
+class AgentFlow(Base):
+    __tablename__ = "agent_flows"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), unique=True, index=True)
+    nodes: Mapped[list] = mapped_column(JSON, default=list)
+    edges: Mapped[list] = mapped_column(JSON, default=list)
+    compiled_prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class AutonomousTask(Base):
+    __tablename__ = "autonomous_tasks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    goal_type: Mapped[str] = mapped_column(String(40), default="reengage_leads", server_default="reengage_leads")
+    budget_usd: Mapped[float] = mapped_column(Float, default=10.0, server_default="10")
+    spent_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    require_approval: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active", index=True)
+    items_processed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    activity_log: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+>>>>>>> baf0d9b (feat(reno-ai): expand autonomous AI platform, voice integrations, intelligence and governance)

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, AudioLines, Bot, BrainCircuit, CheckCircle2, CircleAlert, Cpu, FileText, Globe, History, ImageIcon, Mic, LoaderCircle, MessageSquareText, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Save, Settings2, ShieldCheck, Trash2, UploadCloud, Webhook, Workflow, X, XCircle } from "lucide-react";
+import { ArrowLeft, AudioLines, Bot, BrainCircuit, CheckCircle2, CircleAlert, Cpu, Download, FileText, Globe, History, ImageIcon, Mic, LoaderCircle, MessageSquareText, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Save, Settings2, ShieldCheck, Trash2, UploadCloud, Webhook, Workflow, X, XCircle } from "lucide-react";
 import { WorkflowEditor } from "@/components/workflow-editor";
 import { AutonomousPanel, MemoryPanel, ModelComparePanel, VersionsPanel, WebhooksPanel } from "@/components/agent-studio-panels";
 import { SectionTabs } from "@/components/section-tabs";
@@ -18,6 +18,7 @@ import { AiHint } from "@/components/ai-hint";
 import { useToast } from "@/components/toast";
 import { ChatPlayground } from "@/components/chat-playground";
 import { AgentToolsTab } from "@/components/agent-tools/agent-tools-tab";
+import { AgentGovernanceTab } from "@/components/agent-governance-tab";
 import { agentToolsExtensions } from "@/lib/extensions/agent-tools";
 import { EscalationRulesEditor } from "@/components/escalation-rules";
 import { ContactCaptureEditor } from "@/components/contact-capture";
@@ -32,8 +33,8 @@ import { DEFAULT_PROVIDER, DEFAULT_AUDIO_MODEL, DEFAULT_EMBEDDING_MODEL, DEFAULT
 import { narrowModels, useAvailableModels } from "@/lib/use-available-models";
 import type { Agent, AgentStatus, AgentTool, KnowledgeCollection, KnowledgeDocument, MediaAsset, QAPair, EmbeddingModelInfo, ScheduleSlot, WorkflowGraph } from "@/types";
 
-type Tab = "basics" | "workflow" | "voice" | "knowledge" | "memory" | "tools" | "autonomous" | "playground" | "versions" | "webhooks";
-const TABS: Tab[] = ["basics", "workflow", "voice", "knowledge", "memory", "tools", "autonomous", "playground", "versions", "webhooks"];
+type Tab = "basics" | "workflow" | "voice" | "knowledge" | "memory" | "tools" | "autonomous" | "governance" | "playground" | "versions" | "webhooks";
+const TABS: Tab[] = ["basics", "workflow", "voice", "knowledge", "memory", "tools", "autonomous", "governance", "playground", "versions", "webhooks"];
 
 export default function AgentDetailPage() {
   const { t, lang } = useLanguage();
@@ -240,6 +241,59 @@ export default function AgentDetailPage() {
   }
 
 
+  const [urlInput, setUrlInput] = useState("");
+  const [urlBusy, setUrlBusy] = useState(false);
+
+  async function exportConfig() {
+    if (!agent) return;
+    try {
+      const bundle = await api<Record<string, unknown>>(`/agents/${id}/export`);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const slug = agent.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
+      a.href = href;
+      a.download = `${slug}-config-v1.json`;
+      a.click();
+      URL.revokeObjectURL(href);
+    } catch (err) {
+      toast.error(messageFrom(err) || t("agents.detail.exportFailed"));
+    }
+  }
+
+  async function ingestUrl(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleaned = urlInput.trim();
+    if (!cleaned || urlBusy) return;
+    setUrlBusy(true);
+    try {
+      const doc = await api<KnowledgeDocument>(`/agents/${id}/documents/url`, {
+        method: "POST",
+        body: JSON.stringify({ url: cleaned }),
+      });
+      setDocuments((items) => [doc, ...items]);
+      setUrlInput("");
+      toast.success(t("agents.detail.urlAdded"));
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setUrlBusy(false);
+    }
+  }
+
+  async function syncUrl(doc: KnowledgeDocument) {
+    setBusy(true);
+    try {
+      const updated = await api<KnowledgeDocument>(`/agents/${id}/documents/${doc.id}/sync`, { method: "POST" });
+      setDocuments((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success(t("agents.detail.urlSynced"));
+    } catch (err) {
+      toast.error(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function upload(file: File | undefined) {
     if (!file) return;
     setBusy(true);
@@ -358,7 +412,7 @@ export default function AgentDetailPage() {
   if (!agent) return <div className="page"><FormSkeleton sections={2} /></div>;
   return <div className="page agent-detail-page">
     <Link href="/agents" className="back-link"><ArrowLeft size={16} /> {t("agents.detail.back")}</Link>
-    <header className="agent-detail-head"><div className="agent-title-wrap"><span className="agent-avatar xl"><Bot size={29} /></span><div><div className="title-line"><h1>{agent.name}</h1><span className={agent.is_active ? "pill purple" : "pill"}>{agent.is_active ? t("agents.detail.published") : t("agents.detail.unpublished")}</span>{agent.is_active && agent.kind !== "voice" && !onDutyNow(agent) && <span className="pill">{t("agents.detail.offDuty")}</span>}</div><p><Link href={`/clients/${agent.client_id}`} className="table-link">{agent.client.name}</Link>{businessLabel(catalog, agent.client, lang) ? ` · ${businessLabel(catalog, agent.client, lang)}` : ""}</p></div></div><div className="header-actions"><button className={agent.is_active ? "button ghost" : "button primary"} onClick={() => (agent.is_active ? setConfirmingDeactivate(true) : togglePublish())} disabled={busy}>{agent.is_active ? <><PowerOff size={16} /> {t("agents.detail.unpublish")}</> : <><Power size={16} /> {t("agents.detail.publish")}</>}</button>{agent.kind !== "voice" && <button type="button" className="button secondary" onClick={() => changeTab("playground")}><MessageSquareText size={17} /> {t("agents.detail.openPlayground")}</button>}</div></header>
+    <header className="agent-detail-head"><div className="agent-title-wrap"><span className="agent-avatar xl"><Bot size={29} /></span><div><div className="title-line"><h1>{agent.name}</h1><span className={agent.is_active ? "pill purple" : "pill"}>{agent.is_active ? t("agents.detail.published") : t("agents.detail.unpublished")}</span>{agent.is_active && agent.kind !== "voice" && !onDutyNow(agent) && <span className="pill">{t("agents.detail.offDuty")}</span>}</div><p><Link href={`/clients/${agent.client_id}`} className="table-link">{agent.client.name}</Link>{businessLabel(catalog, agent.client, lang) ? ` · ${businessLabel(catalog, agent.client, lang)}` : ""}</p></div></div><div className="header-actions"><button type="button" className="button secondary" onClick={exportConfig}><Download size={16} /> {t("agents.detail.exportConfig")}</button><button className={agent.is_active ? "button ghost" : "button primary"} onClick={() => (agent.is_active ? setConfirmingDeactivate(true) : togglePublish())} disabled={busy}>{agent.is_active ? <><PowerOff size={16} /> {t("agents.detail.unpublish")}</> : <><Power size={16} /> {t("agents.detail.publish")}</>}</button>{agent.kind !== "voice" && <button type="button" className="button secondary" onClick={() => changeTab("playground")}><MessageSquareText size={17} /> {t("agents.detail.openPlayground")}</button>}</div></header>
     {docToDelete && <ConfirmModal title={t("agents.detail.confirmDelete", { filename: docToDelete.filename })} confirmLabel={t("agents.detail.delete")} cancelLabel={t("common.cancel")} confirmIcon={<Trash2 size={15} />} onConfirm={() => removeDocument(docToDelete)} onClose={() => setDocToDelete(null)} />}
     {mediaToDelete && <ConfirmModal title={t("agents.detail.confirmDelete", { filename: mediaToDelete.name })} confirmLabel={t("agents.detail.delete")} cancelLabel={t("common.cancel")} confirmIcon={<Trash2 size={15} />} onConfirm={() => removeMedia(mediaToDelete)} onClose={() => setMediaToDelete(null)} />}
     <Modal open={deleteOpen} title={t("agents.detail.deleteTitle", { name: agent.name })} onClose={() => setDeleteOpen(false)}>
@@ -385,6 +439,7 @@ export default function AgentDetailPage() {
       { id: "memory", label: t("platform.builder.memoryTab"), icon: BrainCircuit },
       { id: "tools", label: t("tools.tab"), icon: Plug, badge: tools.length },
       { id: "autonomous", label: t("platform.builder.autonomousTab"), icon: ShieldCheck },
+      { id: "governance", label: t("agents.detail.tabGovernance"), icon: ShieldCheck },
       // A call cannot be tried by typing: a voice agent has no playground.
       ...(agent.kind === "voice" ? [] : [{ id: "playground" as const, label: t("agents.detail.tabPlayground"), icon: MessageSquareText }]),
       { id: "versions", label: t("platform.builder.versionsTab"), icon: History },
@@ -506,7 +561,7 @@ export default function AgentDetailPage() {
           <input className="input" style={{ flex: 1 }} type="url" value={crawlUrlInput} onChange={(e) => setCrawlUrlInput(e.target.value)} placeholder="https://docs.example.com/pricing" />
           <button type="submit" className="button secondary" disabled={busy}><Globe size={15} /> {t("platform.builder.crawlUrl")}</button>
         </form>
-        <div className="documents-list">{documents.map((doc) => <div className="document-row" key={doc.id}><span className={`document-icon ${doc.status}`}><FileText size={19} /></span><div><strong>{doc.filename}</strong><small>{doc.status === "processed" ? `${t("agents.detail.charsExtracted", { count: doc.character_count.toLocaleString(lang === "es" ? "es" : "en") })} · ${smallBase ? t("agents.detail.sentInFull") : doc.chunk_count && doc.indexed_model === agent.embedding_model ? t("agents.detail.indexedChunks", { count: doc.chunk_count }) : t("agents.detail.notIndexed")}` : doc.error_message}</small></div><span className={`document-status ${doc.status}`}>{doc.status === "processed" ? <><CheckCircle2 size={14} /> {t("agents.detail.processed")}</> : <><XCircle size={14} /> {t("agents.detail.error")}</>}</span>{doc.status === "processed" && !smallBase && <button className="icon-button" onClick={() => reindexOne(doc)} disabled={indexing || busy} title={t("agents.detail.reindex")}><RefreshCw size={15} /></button>}<button className="icon-button danger-icon" onClick={() => setDocToDelete(doc)} title={t("agents.detail.delete")}><Trash2 size={16} /></button></div>)}{!documents.length && <div className="inline-empty slim"><FileText size={22} /><div><strong>{t("agents.detail.noDocumentsTitle")}</strong><span>{t("agents.detail.noDocumentsHint")}</span></div></div>}</div>
+        <div className="documents-list">{documents.map((doc) => <div className="document-row" key={doc.id}><span className={`document-icon ${doc.status}`}>{doc.source_type === "url" ? <Globe size={19} /> : <FileText size={19} />}</span><div><strong>{doc.filename}</strong><small>{doc.source_url ? `${doc.source_url} · ` : ""}{doc.status === "processed" ? `${t("agents.detail.charsExtracted", { count: doc.character_count.toLocaleString(lang === "es" ? "es" : "en") })} · ${smallBase ? t("agents.detail.sentInFull") : doc.chunk_count && doc.indexed_model === agent.embedding_model ? t("agents.detail.indexedChunks", { count: doc.chunk_count }) : t("agents.detail.notIndexed")}` : doc.error_message}</small></div><span className={`document-status ${doc.status}`}>{doc.status === "processed" ? <><CheckCircle2 size={14} /> {t("agents.detail.processed")}</> : <><XCircle size={14} /> {t("agents.detail.error")}</>}</span>{doc.source_type === "url" && <button className="icon-button" onClick={() => syncUrl(doc)} disabled={busy} title={t("agents.detail.syncUrl")}><Globe size={15} /></button>}{doc.status === "processed" && !smallBase && <button className="icon-button" onClick={() => reindexOne(doc)} disabled={indexing || busy} title={t("agents.detail.reindex")}><RefreshCw size={15} /></button>}<button className="icon-button danger-icon" onClick={() => setDocToDelete(doc)} title={t("agents.detail.delete")}><Trash2 size={16} /></button></div>)}{!documents.length && <div className="inline-empty slim"><FileText size={22} /><div><strong>{t("agents.detail.noDocumentsTitle")}</strong><span>{t("agents.detail.noDocumentsHint")}</span></div></div>}</div>
       </section>
     {agent.kind !== "voice" && <section className="panel documents-panel"><div className="panel-head"><div><h3>{t("agents.detail.mediaHeading")}</h3><p>{t("agents.detail.mediaCopy")}</p></div></div>
       <form className="media-form" onSubmit={addMedia}>
@@ -542,6 +597,7 @@ export default function AgentDetailPage() {
 
     {tab === "tools" && <AgentToolsTab agentId={id} tools={customTools} onToolsChange={(next) => setTools([...next, ...managedTools])} />}
     {tab === "tools" && ManagedSection && <ManagedSection agentId={id} onToolsChange={() => api<AgentTool[]>(`/agents/${id}/tools`).then(setTools).catch(() => {})} />}
+    {tab === "governance" && <AgentGovernanceTab agentId={id} onRestored={load} />}
 
     {tab === "workflow" && <WorkflowEditor initialGraph={agent.workflow_graph} onSave={saveWorkflow} saving={busy} />}
     {tab === "memory" && <MemoryPanel agent={agent} onUpdated={load} />}

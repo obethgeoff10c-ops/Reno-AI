@@ -28,10 +28,14 @@ from ..services.attachments import (
 )
 from ..services.tools import run_completion
 from ..services.capture import build_capture_spec, capture_context, field_definitions
+from ..services.guardrails import check_input, sanitize_output
+from ..services.memory import memory_context
+from ..services.orchestration import build_delegate_specs
 from ..services.media_library import build_media_spec, media_prompt
 from ..services.knowledge import build_system_prompt, llm_turns, retrieve_knowledge
 from ..services.operator_media import store_operator_media_reply
 from ..services.providers import resolve_agent_credentials
+from ..services.quotas import get_quota_status
 from ..services.usage import record_usage
 from ..services.whatsapp import deliver_reaction, resolve_quote, send_channel_message, signal_channel_read
 from ..services import channel_accounts
@@ -259,11 +263,32 @@ async def _generate_reply(
     query: str,
 ) -> Conversation:
     """Run the agent over the current conversation and store the assistant reply."""
-    knowledge = await retrieve_knowledge(db, agent, query)
+    if not get_quota_status(db, agent.agency_id)["within_quota"]:
+        raise HTTPException(status_code=429, detail="Monthly agency usage quota exceeded.")
+    decision = check_input(query, agent.guardrails_config, agent.prompt_language)
+    if not decision.allowed:
+        note_reply(conversation)
+        reply = Message(
+            conversation_id=conversation.id,
+            role="assistant",
+            content=decision.refusal or "",
+            sources=[],
+            tool_calls=[],
+            sender_type="ai",
+            sender_name=agent.name,
+        )
+        db.add(reply)
+        conversation.updated_at = now_utc()
+        db.commit()
+        return _conversation(db, user, conversation.id)
+
+    knowledge = await retrieve_knowledge(db, agent, decision.cleaned_text)
     refreshed = _conversation(db, user, conversation.id)
     exchanged = [item for item in refreshed.messages if item.kind == "message"]
     recent = exchanged[-agent.memory_limit:] if agent.memory_limit else []
     history = llm_turns(recent, agent.prompt_language)
+    if history and history[-1].get("role") == "user" and decision.cleaned_text != query:
+        history[-1]["content"] = decision.cleaned_text
     # The playground rehearses the capture fields: the tool answers as it
     # would live, but there is no contact to write to.
     definitions = field_definitions(db, agent.client_id, agent.prompt_language)
@@ -275,17 +300,22 @@ async def _generate_reply(
     media_spec = build_media_spec(db, agent)
     if media_spec:
         system_content += "\n\n" + media_prompt(agent)
+    mem_block = memory_context(db, agent, refreshed.contact_id)
+    if mem_block:
+        system_content += "\n\n" + mem_block
+    delegate_specs = build_delegate_specs(db, agent)
     messages = [{"role": "system", "content": system_content}, *history]
     base_url, api_key = credentials
     completion = await run_completion(
         db, agent, base_url, api_key, messages, temperature=agent.temperature, max_tokens=agent.max_tokens,
-        extra_specs=[spec for spec in (capture_spec, media_spec) if spec] or None,
+        extra_specs=[spec for spec in (capture_spec, media_spec, *delegate_specs) if spec] or None,
     )
     note_reply(conversation)
+    safe_text, _ = sanitize_output(completion.text, agent.guardrails_config)
     reply = Message(
         conversation_id=conversation.id,
         role="assistant",
-        content=completion.text,
+        content=safe_text,
         sources=knowledge.sources,
         tool_calls=completion.tool_calls,
         sender_type="ai",

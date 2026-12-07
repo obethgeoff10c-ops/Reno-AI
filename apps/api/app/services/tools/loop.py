@@ -6,6 +6,7 @@ module never routes them through the plain-completion text extractor until
 the loop ends.
 """
 
+import inspect
 import json
 
 from ..ai import Completion, Usage, _post_json, auth_headers, chat_message, chat_url, completion_from, extract_chat_text, post_completion, read_usage, sampling_params
@@ -23,6 +24,8 @@ async def execute_spec(spec: ToolSpec, args: dict) -> tuple[str, bool, list]:
     files: list = []
     if spec.handler is not None:
         outcome = spec.handler(args)
+        if inspect.isawaitable(outcome):
+            outcome = await outcome
         result, is_error = outcome[0], outcome[1]
         files = list(outcome[2]) if len(outcome) > 2 else []
     elif spec.mcp_tool_name is not None:

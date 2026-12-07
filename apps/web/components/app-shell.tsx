@@ -11,6 +11,7 @@ import {
   Building2,
   Code2,
   CreditCard,
+  GitBranch,
   Inbox,
   LayoutDashboard,
   Megaphone,
@@ -21,6 +22,8 @@ import {
   Plug,
   Settings,
   Shield,
+  ShieldCheck,
+  Sparkles,
   Store,
   Users,
   Wallet,
@@ -32,6 +35,8 @@ import { api } from "@/lib/api";
 import { useLanguage, type I18nKey } from "@/lib/i18n";
 import { RenoLanding } from "@/components/reno-landing";
 import { RenoLogo, RenoMark } from "@/components/reno-logo";
+import { CommandPalette } from "@/components/command-palette";
+import { ThemeCustomizer } from "@/components/theme-customizer";
 import { UserMenu } from "@/components/user-menu";
 import { appShellExtensions } from "@/lib/extensions/app-shell";
 import type { User } from "@/types";
@@ -40,8 +45,11 @@ const navigation: { href: string; labelKey: I18nKey; icon: typeof LayoutDashboar
   { href: "/", labelKey: "nav.home", icon: LayoutDashboard },
   { href: "/agents", labelKey: "nav.agents", icon: Bot },
   { href: "/agents/new", labelKey: "nav.builder", icon: Wand2 },
+  { href: "/studio", labelKey: "nav.studio", icon: GitBranch },
   { href: "/workflows", labelKey: "nav.workflows", icon: Workflow },
   { href: "/marketplace", labelKey: "nav.marketplace", icon: Store },
+  { href: "/intelligence", labelKey: "nav.intelligence", icon: Sparkles },
+  { href: "/trust", labelKey: "nav.trust", icon: ShieldCheck },
   { href: "/integrations", labelKey: "nav.integrations", icon: Plug },
   { href: "/crm", labelKey: "nav.crm", icon: Briefcase },
   { href: "/campaigns", labelKey: "nav.campaigns", icon: Megaphone },
@@ -87,6 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(pathname !== "/login");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [customizerOpen, setCustomizerOpen] = useState(false);
   useLayoutEffect(() => {
     try { setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1"); } catch {}
   }, []);
@@ -222,10 +231,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </nav>
         <div className="sidebar-bottom">
+          <button
+            type="button"
+            className="appearance-btn"
+            onClick={() => setCustomizerOpen(true)}
+            title={t("shell.appearance")}
+            aria-label={t("shell.appearance")}
+          >
+            <span className="appearance-swatch" />
+            {!collapsed && <span>{t("shell.appearance")}</span>}
+          </button>
           <UserMenu name={user.name} detail={user.email} onLogout={logout} />
         </div>
       </aside>
       <main className="main-content">{children}</main>
+      <ThemeCustomizer open={customizerOpen} onClose={() => setCustomizerOpen(false)} />
+      <CommandPalette />
     </div>
   );
 }
