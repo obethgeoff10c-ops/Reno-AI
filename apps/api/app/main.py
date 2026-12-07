@@ -40,6 +40,7 @@ from .routers import (
     phone,
     portal,
     providers,
+    reliability,
     reports,
     testing,
     v1_public,
@@ -180,3 +181,4 @@ app.include_router(phase7.router, prefix="/api")
 app.include_router(phase8.router, prefix="/api")
 app.include_router(phase9.router, prefix="/api")
 app.include_router(phase12.router, prefix="/api")
+app.include_router(reliability.router, prefix="/api")

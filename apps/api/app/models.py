@@ -2372,21 +2372,6 @@ class CostPolicy(Base):
 # ── Phase 9: Scale, Trust, Public API, Privacy, Abuse, Commerce ───────────────
 
 
-class ApiKey(Base):
-    __tablename__ = "api_keys"
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
-    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
-    client_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), nullable=True, index=True)
-    name: Mapped[str] = mapped_column(String(120))
-    key_prefix: Mapped[str] = mapped_column(String(20))
-    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    scopes: Mapped[list] = mapped_column(JSON, default=list)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
-
-
 class OutboundWebhook(Base):
     __tablename__ = "outbound_webhooks"
 
@@ -2488,5 +2473,88 @@ class AutonomousTask(Base):
     status: Mapped[str] = mapped_column(String(20), default="active", server_default="active", index=True)
     items_processed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     activity_log: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+# ── Phase 5 (Spec): Reliability (Spend Controls, Red-Teaming, Explainability, Durable Execution) ──
+
+
+class AgentSpendPolicy(Base):
+    """Per-agent spend budgets, rate limits, anomaly thresholds, and kill switch."""
+
+    __tablename__ = "agent_spend_policies"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), unique=True, index=True)
+    daily_budget_usd: Mapped[float] = mapped_column(Float, default=25.0, server_default="25")
+    monthly_budget_usd: Mapped[float] = mapped_column(Float, default=250.0, server_default="250")
+    max_requests_per_min: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    spent_today_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    spent_month_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    anomaly_threshold_multiplier: Mapped[float] = mapped_column(Float, default=3.0, server_default="3")
+    is_killed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    kill_reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+class RedTeamRun(Base):
+    """Automated adversarial jailbreak, prompt-injection, and data-leak simulation results."""
+
+    __tablename__ = "red_team_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    total_probes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    passed_probes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    failed_probes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    score: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    gate_passed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    findings: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class MessageExplainability(Base):
+    """Per-response explainability record: sources, tools, reasoning summary, confidence, and cost."""
+
+    __tablename__ = "message_explainability"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    message_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    sources_used: Mapped[list] = mapped_column(JSON, default=list)
+    tools_called: Mapped[list] = mapped_column(JSON, default=list)
+    reasoning_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    confidence_score: Mapped[float] = mapped_column(Float, default=1.0, server_default="1")
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class DurableExecution(Base):
+    """Checkpointed, pause/resume/retry-capable durable agent execution."""
+
+    __tablename__ = "durable_executions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=new_uuid)
+    agency_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agencies.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(180))
+    status: Mapped[str] = mapped_column(String(20), default="running", server_default="running", index=True)
+    current_step: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    total_steps: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    checkpoint_state: Mapped[dict] = mapped_column(JSON, default=dict)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_retries: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    last_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
